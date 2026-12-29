@@ -254,8 +254,11 @@ function feel(animal: Animal, mood: Reaction): Spark[] {
 }
 
 /** True when nothing but the wallpaper is under the pointer: no control, text or painted surface. */
+// Where messages sit. Its page is a layer of its own, so the clear one lets clicks reach the scene.
+const PAGE = ".thread-scrollbar > div > .mx-auto, .engawa-preview-page";
 function onWallpaper(target: EventTarget | null, panel: HTMLElement): boolean {
   if (!(target instanceof HTMLElement) || target.closest("a,button,input,select,textarea,label,summary,[contenteditable]")) return false;
+  if (panel.dataset.engawaReading !== "clear" && target.closest(PAGE)) return false;
   if ([...target.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) return false;
   for (let at: HTMLElement | null = target; at && at !== panel; at = at.parentElement) { const { backgroundColor, backgroundImage } = getComputedStyle(at); if (backgroundImage !== "none" || !/^transparent$|[,/] ?0\)$/.test(backgroundColor)) return false; }
   return panel.contains(target);

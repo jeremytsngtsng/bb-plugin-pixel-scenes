@@ -19,7 +19,7 @@ export const SLOT_THEMES = ["slot:1", "slot:2", "slot:3", "slot:4", "slot:5", "s
 export const themeSchema = z.enum([...BUILT_INS, ...SLOT_THEMES, "off"]);
 export type Theme = z.infer<typeof themeSchema>;
 export const STYLES = ["plain", "dots", "characters"] as const;
-export const EDGES = ["none", "bottom", "top", "sides", "all"] as const;
+export const EDGES = ["none", "top", "bottom", "left", "right", "sides", "all", "circle"] as const;
 export const SCROLLS = ["still", "parallax", "fade", "breeze"] as const;
 export const READINGS = ["solid", "tinted", "glass", "clear"] as const;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
@@ -42,11 +42,17 @@ export const settingsSchema = z.object({
   characters: z.string().max(40).default(" .:-=+*#%@"),
   characterColor: z.enum(["picture", "text"]).default("picture"),
   backdrop: z.number().min(0).max(1).default(.3),
+  characterAnimals: z.enum(["pixels", "characters"]).default("pixels"),
   edge: z.enum(EDGES).default("none"),
+  edgeInverted: z.boolean().default(false),
   scroll: z.enum(SCROLLS).default("still"),
   reading: z.enum(READINGS).default("solid"),
   readingOpacity: z.number().min(0).max(1).default(.7),
   readingBlur: z.number().min(0).max(40).default(16),
+  // Where the page behind the messages turns see-through.
+  readingEdge: z.enum(EDGES).default("none"),
+  readingInverted: z.boolean().default(false),
+  readingFade: z.number().min(0).max(1).default(.5),
   // Null keeps the animals each scene comes with.
   animals: z.array(companionSchema).max(MAX_COMPANIONS).nullable().default(null),
   interactive: z.boolean().default(true),
@@ -64,7 +70,7 @@ export const settingsSchema = z.object({
 export type BackgroundSettings = z.infer<typeof settingsSchema>;
 export const defaults: BackgroundSettings = {
   enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, interactive: true,
-  scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, edge: "none", scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16,
+  scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, characterAnimals: "pixels", edge: "none", edgeInverted: false, scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16, readingEdge: "none", readingInverted: false, readingFade: .5,
   pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
   imageOpacity: 0.7, fit: "cover", fade: 0.35,
 };

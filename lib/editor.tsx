@@ -4,7 +4,7 @@ import type { rpcContract } from "../server.ts";
 import { paintPortrait } from "./animal.ts";
 import { castOf, coatsOf, companion, KINDS, kindName, lookOf, MAX_COMPANIONS, type Avatar, type Companion } from "./avatars.ts";
 import { backgroundRules, LOCAL_CHANGE, markPlace, notifyChange } from "./background.ts";
-import { CAPY_CSS, mountCapyEffect, type CapyEffect } from "./capy-effect.ts";
+import { CAPY_CSS, edgeMask, mountCapyEffect, type CapyEffect } from "./capy-effect.ts";
 import { CHARACTER_SETS } from "./characters.ts";
 import { CHANGED, defaults, forPlace, imageUrl, isAnimatedImage, readDeviceChoice, SLOT_COUNT, snapshotSchema, writeDeviceChoice, type BackgroundSettings, type DeviceChoice, type SetTheme, type Snapshot, type Theme } from "./model.ts";
 import { hex, lightAt } from "./paint.ts";
@@ -17,8 +17,8 @@ type Settings = BackgroundSettings;
 type Options<T extends string> = readonly (readonly [value: T, label: string, help?: string])[];
 const TABS: Options<"scene" | "animals" | "style" | "reading" | "motion" | "more"> = [["scene", "Scene"], ["animals", "Animals"], ["style", "Style"], ["reading", "Reading area"], ["motion", "Motion"], ["more", "More"]];
 const STYLE: Options<Settings["style"]> = [["plain", "Pixels", "As painted"], ["dots", "Dots", "Fine dithering"], ["characters", "Characters", "Drawn with text"]];
-const EDGE: Options<Settings["edge"]> = [["none", "None"], ["bottom", "Bottom"], ["top", "Top"], ["sides", "Sides"], ["all", "All"]];
-const READING: Options<Settings["reading"]> = [["solid", "Solid", "Plain page"], ["tinted", "Tinted", "See-through page"], ["glass", "Glass", "Frosted page"], ["clear", "Clear", "Only the words"]];
+const EDGE: Options<Settings["edge"]> = [["none", "None"], ["top", "From top"], ["bottom", "From bottom"], ["left", "From left"], ["right", "From right"], ["sides", "Both sides"], ["all", "All edges"], ["circle", "Circle"]];
+const READING: Options<Settings["reading"]> = [["solid", "Solid", "Plain page"], ["tinted", "Tinted", "See-through page"], ["glass", "Glass", "Frosted page"], ["clear", "Transparent", "No page"]];
 const SCROLL: Options<Settings["scroll"]> = [["still", "Still", "Stays put"], ["parallax", "Look up", "Older messages reveal more sky"], ["fade", "Fade away", "Dims as you read back"], ["breeze", "Breeze", "Scrolling stirs the plants"]];
 const SIZE: Options<Settings["quality"]> = [["sharp", "Fine"], ["balanced", "Medium"], ["performance", "Coarse"]];
 const DITHER: Options<Settings["dither"]> = [["random", "Grain"], ["2x2", "2×2"], ["4x4", "4×4"], ["8x8", "8×8"]];
@@ -48,6 +48,13 @@ function Pick<T extends string>({ label, value, options, onChange, cards = false
   return <fieldset className={cards ? "engawa-cards" : "engawa-pick"}><legend>{label}</legend><div>{options.map(([option, text, help]) => <label key={option}>
     <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} />{children?.(option)}<span>{text}{help && <small>{help}</small>}</span>
   </label>)}</div></fieldset>;
+}
+/** Which part fades away, how far, and whether to swap the two parts. */
+function Fade({ label, none = "None", edge, inverted, fade, onChange }: { label: string; none?: string; edge: Settings["edge"]; inverted: boolean; fade: number; onChange: (next: { edge?: Settings["edge"]; inverted?: boolean; fade?: number }) => void }) {
+  return <>
+    <Pick label={label} value={edge} options={EDGE.map(([value, text]) => [value, value === "none" ? none : text] as const)} onChange={next => onChange({ edge: next })}>{value => <i className="engawa-shape" aria-hidden="true" style={{ maskImage: edgeMask(value, .8, inverted), maskComposite: inverted ? "add" : "intersect" }} />}</Pick>
+    {edge !== "none" && <><Slide label="Fade length" value={fade} onChange={next => onChange({ fade: next })} /><Switch label="Invert" help="Swap the part that shows and the part that fades." checked={inverted} onChange={next => onChange({ inverted: next })} /></>}
+  </>;
 }
 function Slide({ label, value, max = 1, unit = "%", onChange }: { label: string; value: number; max?: number; unit?: string; onChange: (value: number) => void }) {
   const id = useId();
@@ -225,6 +232,7 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
       <Pick label="Characters" value={preset} options={[...Object.keys(CHARACTER_SETS), "Own"].map(name => [name, name] as const)} onChange={name => change({ characters: name === "Own" ? "engawa" : CHARACTER_SETS[name as keyof typeof CHARACTER_SETS] })} />
       {preset === "Own" && <label className="engawa-select">Your characters<input value={settings.characters} maxLength={40} spellCheck={false} onChange={event => change({ characters: event.target.value })} /><small>Any letters or signs. They are sorted from light to heavy for you.</small></label>}
       <Pick label="Character color" value={settings.characterColor} options={[["picture", "From the scene"], ["text", "One color"]]} onChange={characterColor => change({ characterColor })} />
+      <Pick label="Animals" value={settings.characterAnimals} options={[["pixels", "Pixels"], ["characters", "Characters"]]} onChange={characterAnimals => change({ characterAnimals })} />
       <Slide label="Scene behind the characters" value={settings.backdrop} onChange={backdrop => change({ backdrop })} />
     </>}
     <Pick label={style === "characters" ? "Character size" : style === "dots" ? "Dot size" : "Pixel size"} value={settings.quality} options={SIZE} onChange={quality => change({ quality })} />
@@ -232,14 +240,14 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
     {!live && !own && <Pick label="Color" value={settings.tint} options={[["lavender", "Lavender"], ["theme", "BB theme"]]} onChange={tint => change({ tint })} />}
     {!live && own && <Pick label="Image fit" value={settings.fit} options={[["cover", "Fill"], ["contain", "Whole image"]]} onChange={fit => change({ fit })} />}
     {live ? <Slide label="Strength" value={settings.sceneOpacity} onChange={sceneOpacity => change({ sceneOpacity })} /> : own ? <Slide label="Strength" value={settings.imageOpacity} onChange={imageOpacity => change({ imageOpacity })} /> : <Slide label="Strength" value={settings.intensity} onChange={intensity => change({ intensity })} />}
-    <Pick label="Faded edge" value={settings.edge} options={EDGE} onChange={edge => change({ edge })} />
-    {settings.edge !== "none" && <Slide label="Fade length" value={settings.fade} onChange={fade => change({ fade })} />}
+    <Fade label="Fade the scene out" edge={settings.edge} inverted={settings.edgeInverted} fade={settings.fade} onChange={({ edge = settings.edge, inverted: edgeInverted = settings.edgeInverted, fade = settings.fade }) => change({ edge, edgeInverted, fade })} />
   </>;
   const readingTab = <>
     <Pick label="Behind your messages" cards value={settings.reading} options={READING} onChange={reading => change({ reading })}>{value => <span className="engawa-sample engawa-page-sample" data-sample={value} aria-hidden="true"><i /></span>}</Pick>
     {(settings.reading === "tinted" || settings.reading === "glass") && <Slide label="Page strength" value={settings.readingOpacity} onChange={readingOpacity => change({ readingOpacity })} />}
     {settings.reading === "glass" && <Slide label="Blur" max={40} unit="px" value={settings.readingBlur} onChange={readingBlur => change({ readingBlur })} />}
-    {settings.reading === "clear" && <p className="engawa-note">Words get a soft halo. Busy scenes are easier to read with a faded edge or lower strength.</p>}
+    {settings.reading !== "solid" && <Fade label={settings.reading === "clear" ? "Where it is transparent" : "Fade the page out"} none={settings.reading === "clear" ? "Everywhere" : "None"} edge={settings.readingEdge} inverted={settings.readingInverted} fade={settings.readingFade} onChange={({ edge: readingEdge = settings.readingEdge, inverted: readingInverted = settings.readingInverted, fade: readingFade = settings.readingFade }) => change({ readingEdge, readingInverted, readingFade })} />}
+    {settings.reading !== "solid" && <p className="engawa-note">Only the page changes. Words, code and tables stay solid.</p>}
   </>;
   const motionTab = <>
     <Switch label="Animals and things react" help="Click, drag and toss them. Each answer is random." checked={settings.interactive} onChange={interactive => change({ interactive })} />

@@ -10,7 +10,7 @@ export function backgroundRules(selector: string): string { return `${selector}{
 // Keep the wallpaper below that chrome band unless the user opts in, so the top
 // bar cannot pick up the background by default.
 export function topbarBackgroundRule(selector: string, show: boolean): string {
-  return `${selector} .engawa-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
+  return `${selector} > .engawa-page, ${selector} .engawa-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
 }
 
 // Center only the full New thread compose layout. Auto margins collapse when
@@ -127,33 +127,30 @@ ${NEW_THREAD_TARGET}:is([data-engawa-reading="tinted"],[data-engawa-reading="gla
 }
 ${MOBILE_RECENTS}
 `;
-const CHAT = '[id="thread-detail-timeline-panel"]';
+const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-engawa-reading]:not([data-engawa-reading="solid"])`;
 // The reading area is the column of messages. It can be a solid page, a tinted
-// or frosted pane, or nothing at all. The footer always keeps enough frost to
+// or frosted pane, or nothing at all; those are drawn by .engawa-page. The footer always keeps enough frost to
 // stop messages from showing through it while they scroll past.
 export const READING_SURFACE = `
-${CHAT} { --engawa-page:var(--background); --engawa-foot:var(--background); --engawa-table:var(--background); --engawa-frost:none; }
-${CHAT}:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]) {
-  --engawa-page:color-mix(in oklab,var(--background) var(--engawa-surface),transparent);
+${CHAT} { --engawa-foot:var(--background); }
+${SEEN} {
   --engawa-foot:color-mix(in oklab,var(--background) var(--engawa-footer),transparent);
-  --engawa-table:color-mix(in oklab,var(--background) 84%,transparent);
 }
 /* BB's quiet grays are made for a plain page. */
-${CHAT}:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
+${SEEN} .thread-scrollbar > div > .mx-auto {
   --muted-foreground:var(--foreground); --subtle-foreground:var(--foreground);
 }
-${CHAT}:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto .opacity-40 { opacity:.75; }
-${CHAT}[data-engawa-reading="glass"] { --engawa-frost:blur(var(--engawa-blur)) saturate(1.25); }
-${CHAT}[data-engawa-reading="clear"] { --engawa-page:transparent; }
+${SEEN} .thread-scrollbar > div > .mx-auto .opacity-40 { opacity:.75; }
 ${CHAT} .thread-scrollbar:has(> div > .mx-auto) {
   background-color:transparent;
 }
 ${CHAT} .thread-scrollbar > div > .mx-auto {
-  background-color:var(--engawa-page); box-shadow:0 0 0 1px var(--border);
-  -webkit-backdrop-filter:var(--engawa-frost); backdrop-filter:var(--engawa-frost);
+  background-color:var(--background); box-shadow:0 0 0 1px var(--border);
 }
-${CHAT}[data-engawa-reading="clear"] .thread-scrollbar > div > .mx-auto {
-  box-shadow:none;
+${SEEN} .thread-scrollbar > div > .mx-auto {
+  background-color:transparent; box-shadow:none;
+}
+${CHAT}:is([data-engawa-reading="clear"],:has(> .engawa-page:not([data-edge="none"])))[data-engawa-reading]:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
   text-shadow:0 0 2px var(--background),0 0 3px var(--background),0 0 5px var(--background),0 0 8px var(--background),0 0 12px var(--background),0 0 18px var(--background);
 }
 /* Continue the wallpaper beside the sticky composer instead of covering
@@ -164,18 +161,22 @@ ${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) {
 ${CHAT} [data-scroll-footer] > .bg-background > .mx-auto {
   background-color:var(--engawa-foot);
 }
-${CHAT}:not([data-engawa-reading="solid"]) [data-scroll-footer] > .bg-background > .mx-auto {
+${SEEN} [data-scroll-footer] > .bg-background > .mx-auto {
   -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
 }
 ${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) > [data-overflow-fade] {
   left:50%; right:auto; width:min(760px,100%); transform:translateX(-50%);
 }
-${CHAT}:not([data-engawa-reading="solid"]) [data-scroll-footer] > .bg-background > [data-overflow-fade] { display:none; }
+${SEEN} [data-scroll-footer] > .bg-background > [data-overflow-fade] { display:none; }
+/* Only the page is see-through: what BB tints lightly becomes solid. */
+${SEEN} .thread-scrollbar :is([class~="bg-surface-recessed"],[class~="bg-muted/70"]) {
+  background-color:color-mix(in oklab,var(--foreground) 7%,var(--background)); text-shadow:none;
+}
 /* BB intentionally lets wide Markdown tables extend beyond the text column.
    Paint the whole scrollable table surface, including its overflow area. */
 ${CHAT} [data-markdown-preview] table,
 ${CHAT} [data-markdown-preview] div:has(> table) {
-  background-color:var(--engawa-table);
+  background-color:var(--background);
 }
 `;
 

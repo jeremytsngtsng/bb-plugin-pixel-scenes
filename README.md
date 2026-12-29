@@ -80,12 +80,15 @@ Changes save by themselves. The picture at the top of the editor shows them firs
 
 **Style**
 - **Pixels**, **Dots** (Capy's dithering) or **Characters**, for scenes and images.
-  Characters have ready-made sets, or type your own. Animals stay as pixels in
-  Characters so you can still see them.
-- **Faded edge** and its length, pixel size and strength.
+  Characters have ready-made sets, or type your own. Animals stay as pixels so you can
+  still see them; **Animals** can give them a character texture instead.
+- **Fade the scene out** from any side, all edges or as a circle, or invert it.
+  Also pixel size and strength.
 
 **Reading area**
 - What sits behind your messages: a solid page, a tint, frosted glass or nothing.
+  The page can fade from any side, all edges or as a circle, or inverted. Only the
+  page fades: words, code and tables stay solid.
   The composer always keeps some frost, so messages do not show through it.
 
 **Motion**

@@ -16,7 +16,7 @@ export const rpcContract = defineRpcContract({
   setDimmer: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   setActivityOverview: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   activity: { input: activityInputSchema, output: activityResultSchema },
-  compose: { input: z.object({ prompt: promptSchema, recipe: z.string().max(RECIPE_CHARS) }).strict(), output: z.object({ recipe: z.string().max(RECIPE_CHARS), name: z.string(), look: settingsSchema.pick({ style: true, edge: true, scroll: true, reading: true }).partial() }) },
+  compose: { input: z.object({ prompt: promptSchema, recipe: z.string().max(RECIPE_CHARS) }).strict(), output: z.object({ recipe: z.string().max(RECIPE_CHARS), name: z.string(), look: settingsSchema.pick({ style: true, edge: true, edgeInverted: true, scroll: true, reading: true, readingEdge: true, readingInverted: true }).partial() }) },
   composeAvatar: { input: z.object({ prompt: promptSchema, look: avatarSchema.nullable() }).strict(), output: avatarSchema },
   saveAvatar: { input: z.object({ id: avatarId.nullable(), look: avatarSchema }).strict(), output: snapshotSchema },
   deleteAvatar: { input: z.object({ id: avatarId }).strict(), output: snapshotSchema },

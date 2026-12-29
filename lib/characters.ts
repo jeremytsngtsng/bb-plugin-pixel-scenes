@@ -48,6 +48,14 @@ export function drawGlyphs(characters: string, [w, h]: readonly [number, number]
   return { canvas, count: sorted.length };
 }
 
+/** Cuts a picture into characters while its shape and colors stay. Animals are too small to be drawn with whole characters. */
+export function glyphMask(characters: string, cell: readonly [number, number]): Pick<CSSStyleDeclaration, "maskImage" | "maskSize" | "maskComposite"> {
+  const [w, h] = [cell[0] * 2, cell[1] * 2], { canvas, count } = drawGlyphs(characters, [w, h]), dense = Math.max(1, Math.floor(count / 2)), tile = document.createElement("canvas"); tile.width = w * dense; tile.height = h * dense;
+  const ctx = tile.getContext("2d")!;
+  for (let y = 0; y < dense; y++) for (let x = 0; x < dense; x++) ctx.drawImage(canvas, (count - 1 - (x + y * 2) % dense) * w, 0, w, h, x * w, y * h, w, h);
+  return { maskImage: `url(${tile.toDataURL()}), linear-gradient(#0008, #0008)`, maskSize: `${tile.width / 2}px ${tile.height / 2}px, auto`, maskComposite: "add" };
+}
+
 /** The darkest and lightest parts of a picture, ignoring stray pixels, so every scene uses the whole character range. */
 export function lightRange(source: CanvasImageSource): readonly [number, number] {
   const canvas = document.createElement("canvas"); canvas.width = 48; canvas.height = 27;

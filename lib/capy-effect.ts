@@ -2,7 +2,7 @@ import { VERTEX_SHADER, DITHERING_SHADER } from "./capy-shaders.ts";
 import { ANIMATED_PHOTO_SHADER, patternUniforms } from "./photo-shader.ts";
 import { isAnimatedImage, type BackgroundSettings } from "./model.ts";
 import { mountScene, type Scene } from "./scene.ts";
-import { CELL, CHARACTER_SHADER, drawGlyphs, lightRange } from "./characters.ts";
+import { CELL, CHARACTER_SHADER, drawGlyphs, glyphMask, lightRange } from "./characters.ts";
 import { openAnimatedImage, type FramePlayer } from "./animated-image.ts";
 
 export const CAPY_CSS = `
@@ -18,6 +18,13 @@ export const CAPY_CSS = `
 .dark .engawa-capy-air { display:none; }
 .dark .engawa-capy-focus::after { background:rgba(0,0,0,.9); }
 .dark .engawa-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
+/* The page behind the messages. It is a layer of its own, so fading it never touches the words. */
+.engawa-page { display:none; position:absolute; inset:0 auto 0 calc(50% - min(380px,50%)); z-index:-1; width:min(760px,100%); pointer-events:none; box-shadow:0 0 0 1px var(--border); background:color-mix(in oklab,var(--background) var(--engawa-surface),transparent); }
+:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]:has(> .engawa-page:not([data-edge="none"]))) > .engawa-page:not([hidden]) { display:block; }
+/* The brightness trim keeps software renderers from overflowing white under a mask. */
+[data-engawa-reading="glass"] > .engawa-page { -webkit-backdrop-filter:blur(var(--engawa-blur)) brightness(.98); backdrop-filter:blur(var(--engawa-blur)) brightness(.98); }
+[data-engawa-reading="clear"] > .engawa-page { background:var(--background); }
+.engawa-page:not([data-edge="none"]) { box-shadow:none; }
 .engawa-capy-ink[data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
   mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
@@ -48,7 +55,7 @@ export const QUALITY_SCALE: Record<BackgroundSettings["quality"], number> = {
 export const MAX_IMAGE_FRAMEBUFFER_PIXELS = 2_073_600;
 
 // Settings whose change needs a fresh shader program and uniforms.
-const SHADER_KEYS = ["scene", "recipe", "animals", "style", "characters", "characterColor", "backdrop", "scroll", "reading", "interactive", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
+const SHADER_KEYS = ["scene", "recipe", "animals", "style", "characters", "characterColor", "characterAnimals", "backdrop", "scroll", "reading", "interactive", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
 export function shaderSettingsChanged(previous: BackgroundSettings, next: BackgroundSettings): boolean {
   return SHADER_KEYS.some(key => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
 }
@@ -74,11 +81,15 @@ export function canvasSize(width: number, height: number, quality: BackgroundSet
   };
 }
 
-/** Fade the picture out toward one or more edges. */
-export function edgeMask({ edge, fade }: Pick<BackgroundSettings, "edge" | "fade">): string {
-  const soft = Math.round(fade * 90), end = (side: string) => `linear-gradient(to ${side}, transparent, #000 ${soft}%)`, both = (axis: string) => `linear-gradient(to ${axis}, transparent, #000 ${soft / 2}%, #000 ${100 - soft / 2}%, transparent)`;
-  return !fade ? "none" : { none: "none", bottom: end("top"), top: end("bottom"), sides: both("right"), all: `${both("right")}, ${both("bottom")}` }[edge];
+/** The CSS mask that turns one side, or everything outside a circle, see-through. `foot` is space at the bottom that something else covers. */
+export function edgeMask(edge: BackgroundSettings["edge"], fade: number, inverted = false, foot = "0px"): string {
+  if (edge === "none" || !fade) return "none";
+  const soft = Math.round(fade * 90), [out, full] = inverted ? ["#000", "transparent"] : ["transparent", "#000"], start = edge === "bottom" || edge === "all" ? foot : "0px";
+  const end = (side: string, from = "0px") => `linear-gradient(to ${side}, ${out} ${from}, ${full} calc(${from} + ${soft}%))`;
+  const both = (axis: string, to = "0px") => `linear-gradient(to ${axis}, ${out}, ${full} ${soft / 2}%, ${full} calc(${100 - soft / 2}% - ${to}), ${out} calc(100% - ${to}))`;
+  return { top: end("bottom"), bottom: end("top", start), left: end("right"), right: end("left"), sides: both("right"), all: `${both("right")}, ${both("bottom", start)}`, circle: `radial-gradient(farthest-side at 50% calc(50% - ${foot} / 2), ${full} ${100 - soft}%, ${out})` }[edge];
 }
+function fadeOut(element: HTMLElement, ...shape: Parameters<typeof edgeMask>): void { element.style.maskImage = edgeMask(...shape); element.style.maskComposite = shape[2] ? "add" : "intersect"; }
 
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
   const layer = document.createElement("div"); layer.className = "engawa-capy-layer"; layer.ariaHidden = "true";
@@ -87,6 +98,14 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
   const focus = document.createElement("div"); focus.className = "engawa-capy-focus";
   const fade = document.createElement("div"); fade.className = "engawa-capy-fade";
   layer.append(air, ink, focus, fade); parent.prepend(layer);
+  const page = document.createElement("div"); page.className = "engawa-page"; page.ariaHidden = "true"; layer.after(page);
+  /** Line the page up with the messages, and tell it how much the composer covers. */
+  function align(): void {
+    const column = parent.querySelector(".thread-scrollbar > div > .mx-auto")?.getBoundingClientRect(), foot = parent.querySelector<HTMLElement>("[data-scroll-footer]");
+    if (column?.width) { page.style.left = `${column.left - parent.getBoundingClientRect().left}px`; page.style.width = `${column.width}px`; }
+    page.style.setProperty("--engawa-foot-height", `${foot?.offsetHeight ?? 0}px`);
+  }
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align); sizes?.observe(parent);
   let settings = initial;
   let currentImage: string | null | undefined;
   let disposeShader = () => {};
@@ -96,6 +115,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   function scrolled(event: Event): void {
     const area = event.target;
+    if (settings.reading !== "solid") align();
     if (settings.scroll === "still" || !(area instanceof HTMLElement) || area.clientHeight < parent.clientHeight * .5 || area.scrollHeight <= area.clientHeight) return;
     // Chats rest at the newest message, pages at their top.
     const top = area.scrollTop, distance = parent.id !== "thread-detail-timeline-panel" ? top : top < 0 ? -top : area.scrollHeight - area.clientHeight - top;
@@ -117,7 +137,10 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // A pattern has no picture under it, so it is always made of dots.
     const style = !live && !image ? "dots" : settings.style;
     layer.style.display = settings.enabled ? "" : "none";
-    layer.style.maskImage = edgeMask(settings); layer.style.maskComposite = "intersect";
+    fadeOut(layer, settings.edge, settings.fade, settings.edgeInverted);
+    fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--engawa-foot-height)"); page.dataset.edge = settings.readingEdge; align();
+    // BB reuses one pane for chats and New thread, which has no page of messages.
+    page.hidden = parent.id === "root-compose-main-panel";
     parent.dataset.engawaReading = settings.reading;
     for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--engawa-${name}`, value!);
     if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--engawa-away"); }
@@ -126,10 +149,9 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     ink.style.backgroundSize = settings.fit;
     // The settings toggle affects New thread only: show the top half of the
     // wallpaper with a fade to the theme background at the midpoint.
-    const conversation = parent.id === "thread-detail-timeline-panel";
     fade.style.opacity = "0";
     focus.style.opacity = "0";
-    if (settings.dimmerEnabled && !conversation) ink.dataset.halfWallpaper = "";
+    if (settings.dimmerEnabled && parent.id !== "thread-detail-timeline-panel") ink.dataset.halfWallpaper = "";
     else delete ink.dataset.halfWallpaper;
     if (live) ink.dataset.scene = settings.scene;
     else delete ink.dataset.scene;
@@ -144,13 +166,13 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
       if (settings.enabled && live) scene = mounted = mountScene(ink, settings, () => shader?.frame());
       if (settings.enabled && style !== "plain" && (!live || mounted)) shader = mountShader(ink, mounted?.canvas ?? image, color, { ...settings, style }, dark);
       // Without WebGL the plain picture stays in view.
-      if (mounted && shader) { ink.dataset.styled = style; if (mounted.actors) ink.append(mounted.actors); shader.frame(); } else delete ink.dataset.styled;
+      if (mounted && shader) { ink.dataset.styled = style; if (mounted.actors) { ink.append(mounted.actors); if (settings.characterAnimals === "characters") Object.assign(mounted.actors.style, glyphMask(settings.characters, CELL[settings.quality])); } shader.frame(); } else delete ink.dataset.styled;
       if (image && shader && style === "characters") ink.style.backgroundImage = "none";
       disposeShader = () => { shader?.dispose(); mounted?.dispose(); };
     }
   }
   update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); layer.remove(); delete parent.dataset.engawaReading; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
+  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.engawaReading; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
 }
 
 interface Styled { frame(): void; dispose(): void }

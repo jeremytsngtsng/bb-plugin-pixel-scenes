@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 - 2026-12-29
+
+- Transparent now changes only the page behind your messages. Words, code, tables
+  and message bubbles stay solid.
+- Choose where that page turns transparent: from the top, bottom, left or right, both
+  sides, all edges, or a circle, with a fade length and **Invert**. Tinted and
+  Glass have the same choices, and so does fading the scene itself.
+- Characters: animals can take on the character texture. Pixels stay the default.
+
 ## 0.5.0 - 2026-12-29
 
 - Add 16 more animals, up to eight at once, and **Add your own**: describe a

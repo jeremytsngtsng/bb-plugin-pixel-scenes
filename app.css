@@ -25,9 +25,9 @@
 .engawa-preview { height:200px; overflow:hidden; border:1px solid var(--engawa-line); border-radius:12px; background:var(--background); }
 .engawa-preview-page { width:46%; height:100%; margin-inline:auto; padding:16px; font-size:12px; background:var(--background); box-shadow:0 0 0 1px var(--engawa-line); }
 .engawa-preview-page p { margin:4px 0 0; }
-.engawa-preview[data-engawa-reading="tinted"] .engawa-preview-page, .engawa-preview[data-engawa-reading="glass"] .engawa-preview-page { background:color-mix(in oklab,var(--background) var(--engawa-surface),transparent); }
-.engawa-preview[data-engawa-reading="glass"] .engawa-preview-page { -webkit-backdrop-filter:blur(var(--engawa-blur)) saturate(1.25); backdrop-filter:blur(var(--engawa-blur)) saturate(1.25); }
-.engawa-preview[data-engawa-reading="clear"] .engawa-preview-page { background:none; box-shadow:none; text-shadow:0 0 2px var(--background),0 0 4px var(--background),0 0 8px var(--background),0 0 14px var(--background); }
+.engawa-preview > .engawa-page { left:27%; width:46%; }
+.engawa-preview:not([data-engawa-reading="solid"]) .engawa-preview-page { background:none; box-shadow:none; }
+.engawa-preview:is([data-engawa-reading="clear"],:has(> .engawa-page:not([data-edge="none"]))) .engawa-preview-page { text-shadow:0 0 2px var(--background),0 0 4px var(--background),0 0 8px var(--background),0 0 14px var(--background); }
 
 .engawa-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .engawa-row > :is(small,span,h3):first-child { flex:1 1 160px; }
@@ -56,6 +56,7 @@
 .engawa-sample[data-sample="plain"] { background:linear-gradient(#ffffff40 0 0) 24px 8px/24px 8px no-repeat,linear-gradient(#ffffff40 0 0) 32px 4px/16px 4px no-repeat,linear-gradient(#5b8fd0 0 16px,#8dbbe2 16px 28px,#bfe3f2 28px 34px,#6f9446 34px); }
 .engawa-sample[data-sample="dots"] { background:radial-gradient(circle,#ffffff 1px,transparent 1.3px) 0 0/4px 4px,linear-gradient(#3f73b8,#7fb4e0 60%,#567a32 60%); }
 .engawa-sample[data-sample="characters"] { place-items:start center; background:var(--muted); color:var(--foreground); font:700 12px/16px ui-monospace,Menlo,monospace; white-space:pre; letter-spacing:4px; }
+.engawa-shape { display:inline-block; width:22px; height:14px; margin-right:8px; vertical-align:-2px; border-radius:3px; background:currentColor; box-shadow:0 0 0 1px var(--engawa-line); }
 .engawa-page-sample > i { width:56%; height:100%; background:var(--background); }
 .engawa-page-sample[data-sample="tinted"] > i { opacity:.6; }
 .engawa-page-sample[data-sample="glass"] > i { background:color-mix(in oklab,var(--background) 45%,transparent); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); box-shadow:inset 0 0 0 1px #ffffff80; }

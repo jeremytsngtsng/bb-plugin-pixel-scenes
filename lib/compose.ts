@@ -21,7 +21,13 @@ const AVATAR = `You design one small pixel character, about 24 pixels wide and s
 - When a current character is given and the request reads as a change to it, keep everything else the same.
 ${DATA}`;
 
-const lookSchema = z.object({ style: z.enum(STYLES).nullable(), edge: z.enum(EDGES).nullable(), scroll: z.enum(SCROLLS).nullable(), reading: z.enum(READINGS).nullable() });
+const edge = z.enum(EDGES).nullable();
+const lookSchema = z.object({
+  style: z.enum(STYLES).nullable(), scroll: z.enum(SCROLLS).nullable(),
+  edge: edge.describe("The side the scene fades away from; circle keeps the middle"), edgeInverted: z.boolean().nullable().describe("Swap the visible and the faded part of the scene"),
+  reading: z.enum(READINGS).nullable().describe("The page behind the messages; clear is transparent"),
+  readingEdge: edge.describe("The side that page fades away from; circle keeps the middle"), readingInverted: z.boolean().nullable().describe("Swap the visible and the faded part of that page"),
+});
 const sceneSchema = z.object({ scene: recipeSchema, look: lookSchema });
 export type ComposedScene = z.infer<typeof sceneSchema>;
 const TIMEOUT_MS = 90_000;
