@@ -1,7 +1,7 @@
-import { forDevice, imageUrl, readDeviceChoice, snapshotSchema, type Snapshot } from "./model.ts";
+import { forPlace, imageUrl, readDeviceChoice, snapshotSchema, type Snapshot } from "./model.ts";
 import { CAPY_CSS, mountCapyEffect, type CapyEffect } from "./capy-effect.ts";
 
-export const LOCAL_CHANGE = "bb:aura:changed";
+export const LOCAL_CHANGE = "bb:engawa:changed";
 export const TARGETS = ':is([id="thread-detail-timeline-panel"], [id="root-compose-main-panel"])';
 export const NEW_THREAD_TARGET = '[id="root-compose-main-panel"]';
 export function targetsFor(snapshot: Snapshot): string { return snapshot.settings.newThreadOnly ? NEW_THREAD_TARGET : TARGETS; }
@@ -10,7 +10,7 @@ export function backgroundRules(selector: string): string { return `${selector}{
 // Keep the wallpaper below that chrome band unless the user opts in, so the top
 // bar cannot pick up the background by default.
 export function topbarBackgroundRule(selector: string, show: boolean): string {
-  return `${selector} .aura-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
+  return `${selector} .engawa-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
 }
 
 // Center only the full New thread compose layout. Auto margins collapse when
@@ -98,6 +98,11 @@ ${NEW_THREAD_TARGET} [data-root-compose-mobile-recents] > ul > li[class~="bg-sur
 `;
 
 export const COMPOSE_LAYOUT = `${COMPOSE_CENTER}
+/* A full-height scene runs behind the home sections; keep their text readable. */
+${NEW_THREAD_TARGET}:has(> .engawa-capy-layer > .engawa-capy-ink[data-scene]:not([data-half-wallpaper])) [data-testid="plugin-homepage-sections"] {
+  padding:16px; border:1px solid color-mix(in oklab,var(--border) 70%,transparent); border-radius:16px;
+  background:color-mix(in oklab,var(--background) 92%,transparent);
+}
 @media (min-width:768px) {
   ${NEW_THREAD_TARGET} [data-app-composer-role="primary"] > :last-child {
     position:relative; z-index:0; margin-top:8px; padding:5px 9px;
@@ -144,13 +149,20 @@ export const READING_SURFACE = `
 }
 `;
 
+/** Record which thread and project a panel shows, so each one gets its own theme. */
+export function markPlace(anchor: Element | null, place: { thread?: string; project?: string }): (() => void) | undefined {
+  const panel = anchor?.closest<HTMLElement>(TARGETS);
+  if (!panel) return;
+  for (const key of ["engawaThread", "engawaProject"] as const) { const id = key === "engawaThread" ? place.thread : place.project; if (id) panel.dataset[key] = id; else delete panel.dataset[key]; }
+  return () => { delete panel.dataset.engawaThread; delete panel.dataset.engawaProject; };
+}
 export function notifyChange(snapshot: Snapshot): void {
   window.dispatchEvent(new CustomEvent(LOCAL_CHANGE, { detail: snapshot }));
 }
 
 export function mountBackground(signal: AbortSignal): () => void {
   const style = document.createElement("style");
-  style.dataset.aura = "";
+  style.dataset.engawa = "";
   document.head.append(style);
   let disposed = false;
   let requestId = 0;
@@ -161,16 +173,18 @@ export function mountBackground(signal: AbortSignal): () => void {
   function reconcile(): void {
     pending = false;
     if (disposed) return;
-    for (const [element, effect] of effects) {
-      if (!element.isConnected || !current?.settings.enabled || !element.matches(targetsFor(current))) { effect.dispose(); effects.delete(element); }
-    }
-    if (!current?.settings.enabled) return;
-    for (const element of document.querySelectorAll<HTMLElement>(targetsFor(current))) {
+    const shared = current, device = readDeviceChoice();
+    const at = (element: HTMLElement) => shared?.settings.enabled && element.isConnected && element.matches(targetsFor(shared)) ? forPlace(shared, device, { thread: element.dataset.engawaThread, project: element.dataset.engawaProject }) : null;
+    for (const [element, effect] of effects) if (!at(element)?.settings.enabled) { effect.dispose(); effects.delete(element); }
+    if (!shared?.settings.enabled) return;
+    for (const element of document.querySelectorAll<HTMLElement>(targetsFor(shared))) {
+      const view = at(element);
+      if (!view?.settings.enabled) continue;
       const existing = effects.get(element);
       // BB can reuse the same panel element when navigating between a
       // conversation and New thread. Reapply its surface-specific dimming.
-      if (existing) existing.update(current.settings, imageUrl(current.image));
-      else effects.set(element, mountCapyEffect(element, current.settings, imageUrl(current.image)));
+      if (existing) existing.update(view.settings, imageUrl(view.image));
+      else effects.set(element, mountCapyEffect(element, view.settings, imageUrl(view.image)));
     }
   }
   const observer = new MutationObserver(records => {
@@ -180,13 +194,12 @@ export function mountBackground(signal: AbortSignal): () => void {
       node instanceof Element && (node.matches(TARGETS) || node.querySelector(TARGETS) !== null)));
     if (relevant && !pending) { pending = true; queueMicrotask(reconcile); }
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["id"] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["id", "data-engawa-thread", "data-engawa-project"] });
   const controller = new AbortController();
-  function apply(shared: Snapshot): void {
-    const snapshot = forDevice(shared, readDeviceChoice());
+  function apply(snapshot: Snapshot): void {
     current = snapshot;
     const target = targetsFor(snapshot);
-    const css = snapshot.settings.enabled ? `${backgroundRules(target)}\n${CAPY_CSS}\n${topbarBackgroundRule(target, snapshot.settings.topbarBackground)}\n${COMPOSE_LAYOUT}\n${snapshot.settings.newThreadOnly ? "" : READING_SURFACE}` : COMPOSE_CENTER;
+    const css = snapshot.settings.enabled && readDeviceChoice() !== "off" ? `${backgroundRules(target)}\n${CAPY_CSS}\n${topbarBackgroundRule(target, snapshot.settings.topbarBackground)}\n${COMPOSE_LAYOUT}\n${snapshot.settings.newThreadOnly ? "" : READING_SURFACE}` : COMPOSE_CENTER;
     if (css !== lastCss) { style.textContent = css; lastCss = css; }
     reconcile();
   }
@@ -195,7 +208,7 @@ export function mountBackground(signal: AbortSignal): () => void {
     if (disposed || document.visibilityState === "hidden") return;
     const id = ++requestId;
     try {
-      const response = await fetch("/api/v1/plugins/aura/rpc/get", {
+      const response = await fetch("/api/v1/plugins/engawa/rpc/get", {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: "null", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
       });

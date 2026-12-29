@@ -11,7 +11,7 @@ const keep = { action: "keep" };
 const empty = { settings: defaults, image: null, slots: [], activeSlot: null };
 
 test("six independent slots retain images and appearance across switches and reload", async () => {
-  let host = createFakePluginHost({ pluginId: "aura" });
+  let host = createFakePluginHost({ pluginId: "engawa" });
   try {
     plugin(host.bb);
     assert.deepEqual(await host.harness.callRpc("get", null), empty);
@@ -91,7 +91,7 @@ test("settings written by a newer build load instead of rejecting the snapshot",
   try {
     const newer = { ...defaults, activityOverview: true, futureSetting: "from a later release" };
     host.bb.storage.database().prepare("UPDATE background SET settings = ? WHERE id = 1").run(JSON.stringify(newer));
-    host.bb.storage.database().prepare("INSERT INTO aura_slots (slot, name, settings) VALUES (1, 'Newer', ?)").run(JSON.stringify(newer));
+    host.bb.storage.database().prepare("INSERT INTO engawa_slots (slot, name, settings) VALUES (1, 'Newer', ?)").run(JSON.stringify(newer));
     const loaded = await host.harness.callRpc("get", null) as Snapshot;
     assert.equal(loaded.settings.activityOverview, true);
     assert.equal("futureSetting" in loaded.settings, false);
@@ -102,7 +102,7 @@ test("settings written by a newer build load instead of rejecting the snapshot",
 });
 
 test("overview is default-off and stays global across slots/reset/reload without changing a saved image", async () => {
-  let host = createFakePluginHost({ pluginId: "aura" }); plugin(host.bb);
+  let host = createFakePluginHost({ pluginId: "engawa" }); plugin(host.bb);
   try {
     const disabled = await host.harness.callRpc("activity", { period: "year", repository: null }) as { status: string; data: unknown };
     assert.equal(disabled.status, "unavailable"); assert.equal(disabled.data, null);
@@ -126,7 +126,7 @@ test("overview is default-off and stays global across slots/reset/reload without
 });
 
 test("top bar background is default-off and stays global across slots/reset/reload", async () => {
-  let host = createFakePluginHost({ pluginId: "aura" }); plugin(host.bb);
+  let host = createFakePluginHost({ pluginId: "engawa" }); plugin(host.bb);
   try {
     const initial = await host.harness.callRpc("get", null) as Snapshot;
     assert.equal(initial.settings.topbarBackground, false);
@@ -162,7 +162,7 @@ test("animation speed and quality persist in saved slots", async () => {
 });
 
 test("versioned images use an immutable private browser cache", async () => {
-  const host = createFakePluginHost({ pluginId: "aura" }); plugin(host.bb);
+  const host = createFakePluginHost({ pluginId: "engawa" }); plugin(host.bb);
   try {
     const saved = await host.harness.callRpc("apply", { settings: defaults, image: replace }) as Snapshot;
     const response = await host.harness.fetchHttp("GET", `/image?v=${saved.image?.version}`);
@@ -192,7 +192,7 @@ test("New thread dimmer toggles without replacing images or saved slots", async 
 });
 
 test("animated GIFs are stored as uploaded, served as GIF and flagged for the animated renderer", async () => {
-  const host = createFakePluginHost({ pluginId: "aura" }); plugin(host.bb);
+  const host = createFakePluginHost({ pluginId: "engawa" }); plugin(host.bb);
   try {
     const saved = await host.harness.callRpc("apply", { settings: defaults, image: { action: "replace", name: "loop.gif", dataUrl: gif }, saveSlot: { slot: 1, name: "Loop" } }) as Snapshot;
     assert.equal(saved.image?.mime, "image/gif");
@@ -200,7 +200,7 @@ test("animated GIFs are stored as uploaded, served as GIF and flagged for the an
     const url = imageUrl(saved.image)!;
     assert.ok(isAnimatedImage(url));
     assert.ok(!isAnimatedImage(imageUrl({ ...saved.image!, mime: "image/png" })));
-    const response = await host.harness.fetchHttp("GET", url.replace("/api/v1/plugins/aura/http", ""));
+    const response = await host.harness.fetchHttp("GET", url.replace("/api/v1/plugins/engawa/http", ""));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/gif");
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(gif.split(",")[1]!, "base64"));

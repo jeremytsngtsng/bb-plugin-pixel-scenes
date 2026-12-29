@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUILT_INS, RECIPE_CHARS, type BuiltIn } from "./recipe.ts";
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 // GIFs are stored as uploaded: resizing through a canvas would drop every
@@ -11,8 +12,13 @@ export const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
 export const SLOT_COUNT = 6;
 export const PATTERNS = ["noise", "warp", "dots", "wave", "ripple", "swirl", "sphere"] as const;
 export const DITHERS = ["random", "2x2", "4x4", "8x8"] as const;
+export const SCENES = ["none", ...BUILT_INS, "custom"] as const;
+// What a thread or project can be given: a built-in scene, a saved slot, or nothing.
+export const SLOT_THEMES = ["slot:1", "slot:2", "slot:3", "slot:4", "slot:5", "slot:6"] as const;
+export const themeSchema = z.enum([...BUILT_INS, ...SLOT_THEMES, "off"]);
+export type Theme = z.infer<typeof themeSchema>;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
-// Stored settings may come from a newer Aura build (for example after a user
+// Stored settings may come from a newer Engawa build (for example after a user
 // downgrades, or an older published release reads data written by this one).
 // Unknown keys are stripped instead of rejecting the whole snapshot.
 export const settingsSchema = z.object({
@@ -21,6 +27,11 @@ export const settingsSchema = z.object({
   dimmerEnabled: z.boolean().default(true),
   topbarBackground: z.boolean().default(false),
   activityOverview: z.boolean().default(false),
+  // A scene replaces the image or pattern while selected; the image is kept.
+  scene: z.enum(SCENES).default("none"),
+  // JSON text, so unchanged settings compare equal and never remount a scene.
+  recipe: z.string().max(RECIPE_CHARS).default(""),
+  sceneOpacity: z.number().min(0).max(1).default(1),
   effect: z.enum(["pixels", "none"]),
   pattern: z.enum(PATTERNS).default("noise"),
   dither: z.enum(DITHERS).default("8x8"),
@@ -35,7 +46,7 @@ export const settingsSchema = z.object({
 });
 export type BackgroundSettings = z.infer<typeof settingsSchema>;
 export const defaults: BackgroundSettings = {
-  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, effect: "pixels", pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
+  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, scene: "none", recipe: "", sceneOpacity: 1, effect: "pixels", pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
   imageOpacity: 0.7, fit: "cover", fade: 0.35,
 };
 export const imageInfoSchema = z.object({
@@ -47,9 +58,16 @@ export const slotSchema = z.object({
   slot: slotNumberSchema, name: z.string().trim().min(1).max(60),
   settings: settingsSchema, image: imageInfoSchema.nullable(),
 });
+const themeMap = z.record(z.string(), themeSchema);
+export const setThemeSchema = z.object({
+  scope: z.enum(["default", "project", "thread"]), id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/).nullable(),
+  theme: themeSchema.nullable(),
+}).strict().refine(value => value.scope === "default" ? value.id === null && value.theme !== null && value.theme !== "off" : value.id !== null, "Choose a theme and where it applies.");
+export type SetTheme = z.infer<typeof setThemeSchema>;
 export const snapshotSchema = z.object({
   settings: settingsSchema, image: imageInfoSchema.nullable(),
   slots: z.array(slotSchema).max(SLOT_COUNT), activeSlot: slotNumberSchema.nullable(),
+  themes: z.object({ thread: themeMap, project: themeMap }).optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const uploadSchema = z.object({
@@ -66,19 +84,19 @@ export const applySchema = z.object({
   saveSlot: z.object({ slot: slotNumberSchema, name: z.string().trim().min(1).max(60) }).strict().optional(),
 }).strict();
 export type ApplyInput = z.infer<typeof applySchema>;
-export const CHANGED = "aura-changed";
+export const CHANGED = "engawa-changed";
 export function imageUrl(image: Snapshot["image"]): string | null {
   // The type hint lets the renderer pick the animated path without fetching
   // first; the server ignores it and serves the stored type.
-  return image ? `/api/v1/plugins/aura/http/image?v=${image.version}${image.mime === "image/gif" ? "&type=gif" : ""}` : null;
+  return image ? `/api/v1/plugins/engawa/http/image?v=${image.version}${image.mime === "image/gif" ? "&type=gif" : ""}` : null;
 }
 export function isAnimatedImage(url: string | null): boolean {
   return url !== null && (url.startsWith("data:image/gif;") || url.endsWith("&type=gif"));
 }
 // Per-device choice, kept in this browser/app's localStorage so each machine
-// can show a different saved slot (or no Aura at all) from the same BB server.
+// can show a different saved slot (or no Engawa at all) from the same BB server.
 export type DeviceChoice = "shared" | "off" | number;
-export const DEVICE_KEY = "aura.device-background";
+export const DEVICE_KEY = "engawa.device-background";
 export function readDeviceChoice(): DeviceChoice {
   try {
     const raw = globalThis.localStorage?.getItem(DEVICE_KEY);
@@ -93,10 +111,30 @@ export function writeDeviceChoice(choice: DeviceChoice): void {
     else globalThis.localStorage?.setItem(DEVICE_KEY, String(choice));
   } catch { /* Storage unavailable: stay on the shared background. */ }
 }
-export function forDevice(snapshot: Snapshot, choice: DeviceChoice): Snapshot {
-  if (choice === "off") return { ...snapshot, settings: { ...snapshot.settings, enabled: false } };
-  const saved = choice === "shared" ? undefined : snapshot.slots.find(slot => slot.slot === choice);
-  if (!saved) return snapshot;
+/** One saved slot's look, keeping the settings that belong to the whole app. */
+function withSlot(snapshot: Snapshot, number: number): Snapshot | null {
+  const saved = snapshot.slots.find(slot => slot.slot === number);
+  if (!saved) return null;
   const { enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview } = snapshot.settings;
   return { ...snapshot, settings: { ...saved.settings, enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview }, image: saved.image };
+}
+const turnedOff = (snapshot: Snapshot): Snapshot => ({ ...snapshot, settings: { ...snapshot.settings, enabled: false } });
+export function forDevice(snapshot: Snapshot, choice: DeviceChoice): Snapshot {
+  if (choice === "off") return turnedOff(snapshot);
+  return (choice === "shared" ? null : withSlot(snapshot, choice)) ?? snapshot;
+}
+export function withTheme(snapshot: Snapshot, theme: Theme): Snapshot | null {
+  if (theme === "off") return turnedOff(snapshot);
+  if (theme.startsWith("slot:")) return withSlot(snapshot, Number(theme.slice(5)));
+  return { ...snapshot, settings: { ...snapshot.settings, scene: theme as BuiltIn } };
+}
+/** The thread's theme, else its project's, else this device's background. */
+export function forPlace(snapshot: Snapshot, choice: DeviceChoice, place: { thread?: string; project?: string }): Snapshot {
+  if (choice === "off") return forDevice(snapshot, choice);
+  for (const theme of [snapshot.themes?.thread[place.thread ?? ""], snapshot.themes?.project[place.project ?? ""]]) {
+    // A theme whose slot was cleared falls through to the next level.
+    const themed = theme && withTheme(snapshot, theme);
+    if (themed) return themed;
+  }
+  return forDevice(snapshot, choice);
 }

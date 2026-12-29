@@ -78,13 +78,13 @@ test("applies scoped backgrounds, disables cleanly and ignores a late fetch afte
   const controller = new AbortController();
   const dispose = mountBackground(controller.signal);
   try {
-    assert.equal(document.querySelectorAll('style[data-aura]').length, 1);
+    assert.equal(document.querySelectorAll('style[data-engawa]').length, 1);
     notifyChange({ settings: defaults, image: null, slots: [], activeSlot: null });
     assert.match(document.head.textContent!, /thread-detail-timeline-panel/);
     assert.ok(document.head.textContent!.includes(TARGETS));
     assert.ok(document.head.textContent!.includes("@media (max-width:767px)"));
     assert.ok(!document.head.textContent!.includes("aside"));
-    assert.ok(document.head.textContent!.includes(".aura-capy-layer{top:var(--bb-app-chrome-row-height, 48px);}"));
+    assert.ok(document.head.textContent!.includes(".engawa-capy-layer{top:var(--bb-app-chrome-row-height, 48px);}"));
     const emitted = document.head.textContent!;
     const composeScope = mediaScope(emitted);
     const firstCompact = emitted.indexOf("root-compose-compact");
@@ -93,42 +93,42 @@ test("applies scoped backgrounds, disables cleanly and ignores a late fetch afte
     assert.ok(composerRule > composeScope.start && composerRule < composeScope.end, "Composer override must live inside the desktop media block");
     assert.match(emitted.slice(composerRule, composerRule + 200), /order:-1/);
     notifyChange({ settings: { ...defaults, topbarBackground: true }, image: null, slots: [], activeSlot: null });
-    assert.ok(document.head.textContent!.includes(".aura-capy-layer{top:0;}"));
+    assert.ok(document.head.textContent!.includes(".engawa-capy-layer{top:0;}"));
     notifyChange({ settings: defaults, image: null, slots: [], activeSlot: null });
-    assert.equal(document.querySelectorAll('.aura-capy-layer').length, 2);
+    assert.equal(document.querySelectorAll('.engawa-capy-layer').length, 2);
     notifyChange({ settings: { ...defaults, newThreadOnly: true }, image: null, slots: [], activeSlot: null });
-    assert.equal(document.querySelector('#thread-detail-timeline-panel .aura-capy-layer'), null);
-    assert.equal(document.querySelectorAll('#root-compose-main-panel .aura-capy-layer').length, 1);
+    assert.equal(document.querySelector('#thread-detail-timeline-panel .engawa-capy-layer'), null);
+    assert.equal(document.querySelectorAll('#root-compose-main-panel .engawa-capy-layer').length, 1);
     assert.ok(!document.head.textContent!.includes('thread-detail-timeline-panel'));
     const pane = document.createElement('div'); pane.id = 'thread-detail-timeline-panel'; document.body.append(pane);
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(pane.querySelector('.aura-capy-layer'), null);
+    assert.equal(pane.querySelector('.engawa-capy-layer'), null);
     notifyChange({ settings: defaults, image: null, slots: [], activeSlot: null });
-    assert.equal(document.querySelectorAll('.aura-capy-layer').length, 3);
+    assert.equal(document.querySelectorAll('.engawa-capy-layer').length, 3);
     const photo = { version: "a".repeat(24), name: "wallpaper.png", mime: "image/png" as const, bytes: 100 };
     notifyChange({ settings: defaults, image: photo, slots: [], activeSlot: null });
     const reused = document.querySelector<HTMLElement>('#root-compose-main-panel')!;
-    assert.ok(reused.querySelector('.aura-capy-ink[data-half-wallpaper]'));
+    assert.ok(reused.querySelector('.engawa-capy-ink[data-half-wallpaper]'));
     reused.id = 'thread-detail-timeline-panel';
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(reused.querySelector('.aura-capy-ink[data-half-wallpaper]'), null);
+    assert.equal(reused.querySelector('.engawa-capy-ink[data-half-wallpaper]'), null);
     reused.id = 'root-compose-main-panel';
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.ok(reused.querySelector('.aura-capy-ink[data-half-wallpaper]'), 'Reused New thread panels must regain their half-wallpaper fade');
+    assert.ok(reused.querySelector('.engawa-capy-ink[data-half-wallpaper]'), 'Reused New thread panels must regain their half-wallpaper fade');
 
 
     notifyChange({ settings: { ...defaults, enabled: false }, image: null, slots: [], activeSlot: null });
     assert.match(document.head.textContent!, /root-compose-main-panel/);
     assert.match(document.head.textContent!, /^\s*@media \(min-width:768px\)/);
-    assert.ok(!document.head.textContent!.includes("aura-capy-layer"));
-    assert.equal(document.querySelectorAll('.aura-capy-layer').length, 0);
+    assert.ok(!document.head.textContent!.includes("engawa-capy-layer"));
+    assert.equal(document.querySelectorAll('.engawa-capy-layer').length, 0);
     controller.abort();
     dispose();
-    assert.equal(document.querySelectorAll('style[data-aura]').length, 0);
+    assert.equal(document.querySelectorAll('style[data-engawa]').length, 0);
     finish(new Response(JSON.stringify({ ok: true, result: { settings: defaults, image: null, slots: [], activeSlot: null } })));
     await new Promise(resolve => setTimeout(resolve, 0));
     notifyChange({ settings: defaults, image: null, slots: [], activeSlot: null });
-    assert.equal(document.querySelectorAll('style[data-aura]').length, 0);
+    assert.equal(document.querySelectorAll('style[data-engawa]').length, 0);
   } finally {
     dispose(); dom.window.close(); Object.assign(globalThis, saved);
   }

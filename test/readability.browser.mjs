@@ -1,4 +1,4 @@
-// Read-only live checks against the installed Aura plugin. No settings changed.
+// Read-only live checks against the installed Engawa plugin. No settings changed.
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -10,14 +10,14 @@ const browser=await chromium.launch({headless:true,...(process.env.BB_CHROMIUM_P
 try {
  const page=await browser.newPage({viewport:{width:1440,height:1050}});
  page.setDefaultTimeout(15000);
- const errors=[];page.on('console',m=>{if(m.text().includes('Aura:'))errors.push(m.text())});
+ const errors=[];page.on('console',m=>{if(m.text().includes('Engawa:'))errors.push(m.text())});
  await page.goto(base);
  const panel=page.locator('[id="root-compose-main-panel"]');
  const content=panel.locator('[class~="@container/page"] > .mx-auto');
  await content.waitFor();await panel.locator('canvas[data-rendered]').waitFor();
  const positions=await content.evaluate(el=>{const c=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect();return {center:c.y+c.height/2,parentCenter:p.y+p.height/2,height:c.height}});
  assert.ok(Math.abs(positions.center-positions.parentCenter)<3,JSON.stringify(positions));
- await page.screenshot({path:shots+'/aura-centered.png'});
+ await page.screenshot({path:shots+'/engawa-centered.png'});
  const canvas=panel.locator('canvas');
  const box=await canvas.boundingBox();assert.ok(box);
  // Page screenshots avoid scrolling a decorative pointer-events:none canvas.
@@ -33,12 +33,12 @@ try {
   await page.goto(base+process.env.BB_TEST_THREAD_PATH);
   const reading=page.locator('[id="thread-detail-timeline-panel"] .thread-scrollbar > div > .mx-auto');
   await reading.waitFor();
-  await page.waitForFunction(()=>document.querySelector('style[data-aura]')?.textContent.includes('box-shadow'));
-  assert.equal(await page.locator('[id="thread-detail-timeline-panel"] .aura-capy-focus').evaluate(e=>getComputedStyle(e).opacity),'0');
-  assert.equal(await page.locator('[id="thread-detail-timeline-panel"] .aura-capy-fade').evaluate(e=>getComputedStyle(e).opacity),'0');
+  await page.waitForFunction(()=>document.querySelector('style[data-engawa]')?.textContent.includes('box-shadow'));
+  assert.equal(await page.locator('[id="thread-detail-timeline-panel"] .engawa-capy-focus').evaluate(e=>getComputedStyle(e).opacity),'0');
+  assert.equal(await page.locator('[id="thread-detail-timeline-panel"] .engawa-capy-fade').evaluate(e=>getComputedStyle(e).opacity),'0');
   const color=await reading.evaluate(el=>getComputedStyle(el).backgroundColor);
   assert.ok(color!=='transparent'&&color!=='rgba(0, 0, 0, 0)',color);
-  await page.screenshot({path:shots+'/aura-readable.png'});
+  await page.screenshot({path:shots+'/engawa-readable.png'});
  }
  assert.deepEqual(errors,[]);
  console.log('PASS: centered composer, animated photo, reduced motion, short viewport access, and opaque reading surface.');

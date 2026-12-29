@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useRealtime, useRpc, type PluginHomepageSectionProps } from "@get-bb/plugin-sdk/app";
 import type { rpcContract } from "../server.ts";
 import { CHANGED, snapshotSchema, type Snapshot } from "./model.ts";
-import { LOCAL_CHANGE } from "./background.ts";
+import { LOCAL_CHANGE, markPlace } from "./background.ts";
 import { activityResultSchema, patterns, type ActivityInput, type ActivityResult } from "./activity.ts";
 
-export function ActivityOverview() {
+export function ActivityOverview({ projectId }: Partial<PluginHomepageSectionProps>) {
+  const anchor = useRef<HTMLDivElement>(null);
+  // Also tells the wallpaper which project the New thread screen is for.
+  useLayoutEffect(() => markPlace(anchor.current, { project: projectId ?? undefined }), [projectId]);
   const rpc = useRpc<typeof rpcContract>();
   const [settings, setSettings] = useState<Snapshot | null>(null);
   const settingsRequest = useRef(0);
@@ -28,7 +31,7 @@ export function ActivityOverview() {
   }, [refresh]);
   useRealtime(CHANGED, refresh);
   const enabled = settings?.settings.activityOverview ?? false;
-  return <div className="aura-activity-slot" hidden={!enabled}>{enabled && <ActivityContent />}</div>;
+  return <div ref={anchor} className="engawa-activity-slot" hidden={!enabled}>{enabled && <ActivityContent />}</div>;
 }
 
 function ActivityContent() {
@@ -58,10 +61,10 @@ function ActivityContent() {
   const offset = data?.days?.length ? new Date(data.days[0].date + "T00:00:00Z").getUTCDay() : 0;
   const empty = result?.status === "ready" && data && [data.contributions, data.opened, data.merged, data.reviews].every(value => value === 0);
   const retry = () => { setResult(null); setAttempt(value => value + 1); };
-  return <section className="aura-activity overview" aria-label="GitHub activity" aria-busy={!result}>
+  return <section className="engawa-activity overview" aria-label="GitHub activity" aria-busy={!result}>
     <header className="overview-header"><div><p>{data ? `${data.login} · GitHub${repository ? ` · ${repository}` : ""}` : "GitHub activity"}</p></div><div className="filters">
-      <label className="aura-sr-only" htmlFor={`${id}-period`}>Activity period</label><select id={`${id}-period`} aria-label="Activity period" value={period} onChange={e => { setResult(null); setPeriod(e.target.value as ActivityInput["period"]); }}><option value="year">Last 365 days</option><option value="quarter">Last 90 days</option><option value="month">Last 30 days</option></select>
-      <label className="aura-sr-only" htmlFor={`${id}-repo`}>Activity repository</label><select id={`${id}-repo`} aria-label="Activity repository" value={repository ?? ""} onChange={e => { setResult(null); setRepository(e.target.value || null); }}><option value="">All repositories</option>{repositories.map(name => <option key={name} value={name}>{name}</option>)}</select>
+      <label className="engawa-sr-only" htmlFor={`${id}-period`}>Activity period</label><select id={`${id}-period`} aria-label="Activity period" value={period} onChange={e => { setResult(null); setPeriod(e.target.value as ActivityInput["period"]); }}><option value="year">Last 365 days</option><option value="quarter">Last 90 days</option><option value="month">Last 30 days</option></select>
+      <label className="engawa-sr-only" htmlFor={`${id}-repo`}>Activity repository</label><select id={`${id}-repo`} aria-label="Activity repository" value={repository ?? ""} onChange={e => { setResult(null); setRepository(e.target.value || null); }}><option value="">All repositories</option>{repositories.map(name => <option key={name} value={name}>{name}</option>)}</select>
     </div></header>
     {!result && <p className="notice" role="status">Loading GitHub activity…</p>}
     {result && !data && <p className="notice" role={result.status === "error" ? "alert" : "status"}>{result.message}<button type="button" onClick={retry}>Retry</button></p>}

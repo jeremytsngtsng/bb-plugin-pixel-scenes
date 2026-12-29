@@ -1,4 +1,4 @@
-// Layout regression for BB's wide Markdown-table markup, using Aura's real CSS.
+// Layout regression for BB's wide Markdown-table markup, using Engawa's real CSS.
 // Run with: node --experimental-strip-types test/table-readability.browser.mjs
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';

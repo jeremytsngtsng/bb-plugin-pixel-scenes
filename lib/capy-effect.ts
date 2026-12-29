@@ -1,25 +1,33 @@
 import { VERTEX_SHADER, DITHERING_SHADER } from "./capy-shaders.ts";
 import { ANIMATED_PHOTO_SHADER, patternUniforms } from "./photo-shader.ts";
 import { isAnimatedImage, type BackgroundSettings } from "./model.ts";
+import { mountScene } from "./scene.ts";
 import { openAnimatedImage, type FramePlayer } from "./animated-image.ts";
 
 export const CAPY_CSS = `
-.aura-capy-layer { position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden; border-radius:inherit; }
-.aura-capy-air, .aura-capy-ink, .aura-capy-fade { position:absolute; inset:0; pointer-events:none; }
-.aura-capy-air { background:linear-gradient(180deg in oklab, var(--aura-panel, #f9fafc) 0%, var(--background, #fff) 100%); }
-.aura-capy-ink { background-position:center; background-repeat:no-repeat; background-size:var(--aura-fit, cover); }
+.engawa-capy-layer { position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden; border-radius:inherit; }
+.engawa-capy-air, .engawa-capy-ink, .engawa-capy-fade { position:absolute; inset:0; pointer-events:none; }
+.engawa-capy-air { background:linear-gradient(180deg in oklab, var(--engawa-panel, #f9fafc) 0%, var(--background, #fff) 100%); }
+.engawa-capy-ink { background-position:center; background-repeat:no-repeat; background-size:var(--engawa-fit, cover); }
 
-.aura-capy-ink canvas { display:block; position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; }
-.aura-capy-focus { position:absolute; top:46%; left:50%; width:1360px; height:680px; transform:translate(-50%,-50%); }
-.aura-capy-focus::after { content:""; position:absolute; inset:160px; border-radius:48px; background:rgba(255,255,255,.88); filter:blur(88px); }
-.aura-capy-fade { background:linear-gradient(to bottom,rgba(255,255,255,0) 30%,rgba(255,255,255,.48) 48%,rgba(255,255,255,.86) 66%,#fff 82%); }
-.dark .aura-capy-air { display:none; }
-.dark .aura-capy-focus::after { background:rgba(0,0,0,.9); }
-.dark .aura-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
-.aura-capy-ink[data-half-wallpaper] {
+.engawa-capy-ink canvas { display:block; position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; }
+.engawa-capy-focus { position:absolute; top:46%; left:50%; width:1360px; height:680px; transform:translate(-50%,-50%); }
+.engawa-capy-focus::after { content:""; position:absolute; inset:160px; border-radius:48px; background:rgba(255,255,255,.88); filter:blur(88px); }
+.engawa-capy-fade { background:linear-gradient(to bottom,rgba(255,255,255,0) 30%,rgba(255,255,255,.48) 48%,rgba(255,255,255,.86) 66%,#fff 82%); }
+.dark .engawa-capy-air { display:none; }
+.dark .engawa-capy-focus::after { background:rgba(0,0,0,.9); }
+.dark .engawa-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
+.engawa-capy-ink[data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
   mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
 }
+/* Fit the whole scene, cat included, above the same midpoint. */
+.engawa-capy-ink[data-scene][data-half-wallpaper] {
+  -webkit-mask-image:linear-gradient(to bottom, #000 42%, transparent 50%);
+  mask-image:linear-gradient(to bottom, #000 42%, transparent 50%);
+}
+.engawa-capy-ink[data-scene][data-half-wallpaper] canvas { height:50%; }
+[data-engawa-playable] { cursor:pointer; }
 
 `;
 
@@ -33,7 +41,7 @@ export const QUALITY_SCALE: Record<BackgroundSettings["quality"], number> = {
 export const MAX_IMAGE_FRAMEBUFFER_PIXELS = 2_073_600;
 
 // Settings whose change needs a fresh shader program and uniforms.
-const SHADER_KEYS = ["effect", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
+const SHADER_KEYS = ["scene", "recipe", "effect", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
 export function shaderSettingsChanged(previous: BackgroundSettings, next: BackgroundSettings): boolean {
   return SHADER_KEYS.some(key => previous[key] !== next[key]);
 }
@@ -60,11 +68,11 @@ export function canvasSize(width: number, height: number, quality: BackgroundSet
 }
 
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
-  const layer = document.createElement("div"); layer.className = "aura-capy-layer"; layer.ariaHidden = "true";
-  const air = document.createElement("div"); air.className = "aura-capy-air";
-  const ink = document.createElement("div"); ink.className = "aura-capy-ink";
-  const focus = document.createElement("div"); focus.className = "aura-capy-focus";
-  const fade = document.createElement("div"); fade.className = "aura-capy-fade";
+  const layer = document.createElement("div"); layer.className = "engawa-capy-layer"; layer.ariaHidden = "true";
+  const air = document.createElement("div"); air.className = "engawa-capy-air";
+  const ink = document.createElement("div"); ink.className = "engawa-capy-ink";
+  const focus = document.createElement("div"); focus.className = "engawa-capy-focus";
+  const fade = document.createElement("div"); fade.className = "engawa-capy-fade";
   layer.append(air, ink, focus, fade); parent.prepend(layer);
   let settings = initial;
   let currentImage: string | null | undefined;
@@ -77,9 +85,11 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     const previous = settings;
     settings = next;
     const dark = document.documentElement.classList.contains("dark");
+    const scene = settings.scene !== "none";
+    if (scene) image = null;
     layer.style.display = settings.enabled ? "" : "none";
-    ink.style.opacity = String(image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1)));
-    ink.style.mixBlendMode = image ? "normal" : dark ? "screen" : "multiply";
+    ink.style.opacity = String(scene ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1)));
+    ink.style.mixBlendMode = image || scene ? "normal" : dark ? "screen" : "multiply";
     ink.style.backgroundSize = settings.fit;
     // The settings toggle affects New thread only: show the top half of the
     // wallpaper with a fade to the theme background at the midpoint.
@@ -88,12 +98,15 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     focus.style.opacity = "0";
     if (settings.dimmerEnabled && !conversation) ink.dataset.halfWallpaper = "";
     else delete ink.dataset.halfWallpaper;
+    if (scene) ink.dataset.scene = settings.scene;
+    else delete ink.dataset.scene;
     if (image) { ink.dataset.image = ""; ink.style.backgroundImage = `url("${image}")`; }
     else { delete ink.dataset.image; ink.style.backgroundImage = "none"; }
     if (image !== currentImage || refresh || shaderSettingsChanged(previous, settings)) {
       currentImage = image;
       disposeShader(); disposeShader = () => {};
-      if (settings.enabled && settings.effect === "pixels") {
+      if (settings.enabled && scene) disposeShader = mountScene(ink, settings);
+      else if (settings.enabled && settings.effect === "pixels") {
         const color = settings.tint === "theme" ? getComputedStyle(parent).getPropertyValue("--primary").trim() || "#5e6ad2" : dark ? "#606acc" : "#5e6ad2";
         disposeShader = mountShader(ink, image, color, settings);
       }
@@ -165,7 +178,7 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
       gl.uniform4f(gl.getUniformLocation(program,"u_colorHighlight"),1,1,1,1);
     }
   } catch (error) {
-    console.warn("Aura: Capy shader unavailable", error);
+    console.warn("Engawa: Capy shader unavailable", error);
     releaseGl(); gl.getExtension("WEBGL_lose_context")?.loseContext(); return () => {};
   }
   parent.append(canvas);
@@ -240,7 +253,7 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
       useTexture(first, first.displayWidth || 1, first.displayHeight || 1);
     }).catch(error => {
       if (disposed) return;
-      console.warn("Aura: animated image unavailable", error);
+      console.warn("Engawa: animated image unavailable", error);
       loadStill(imageUrl);
     });
   } else if (imageUrl) loadStill(imageUrl);

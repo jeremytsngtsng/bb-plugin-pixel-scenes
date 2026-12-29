@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+
+- Rename the plugin to **Engawa** (id `engawa`, command `bb engawa`). It is a fork
+  of [Aura](https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/aura);
+  entries up to 0.2.10 are Aura's.
+- Keep the cat's head and body level on a slope; only its paws follow the hill.
+  It no longer shuts its eyes while it walks in the evening.
+
+## 0.3.0 - 2026-12-29
+
+- Add **Describe your background** in Settings → Engawa: type a prompt and Claude
+  turns it into a live pixel scene in about ten seconds. Prompt again to change it.
+- Add **Scene**, with six built in: Flower meadow, Mountain ledge, Autumn
+  shrine, Seaside town, Snowy village and Lavender city. Sky, sun, moon, stars
+  and lighting follow this computer's local clock, plants sway, and a small cat
+  strolls along the hill, rests and naps between walks at night. Off by default;
+  images, patterns, slots and all other settings work as before.
+- Add **themes per thread and per project**, from the new button in a thread's
+  header or Settings → Engawa. A thread's theme wins over its project's, and a
+  project's over the default. A saved slot can be a theme too.
+- Scenes respond to clicks: pet the cat, call it from the grass, rustle flowers,
+  tap a cloud, the sun or the moon. Off with Reduce Motion.
+- Put a readable surface behind the New thread home sections when a scene fills
+  the whole screen.
+- Add `bb engawa scene <name>` and `bb engawa theme default|project|thread …`.
+
 ## 0.2.10 - 2026-11-17
 
 - Add **Palette on this device** in Settings → Aura. BB keeps one palette for

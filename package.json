@@ -1,7 +1,7 @@
 {
-  "name": "bb-plugin-aura",
-  "version": "0.2.10",
-  "description": "Personal backgrounds and an optional authenticated GitHub activity overview for BB.",
+  "name": "bb-plugin-engawa",
+  "version": "0.4.0",
+  "description": "Living pixel scenery with a strolling cat, personal backgrounds and an optional GitHub activity overview for BB. A fork of Aura.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -9,8 +9,8 @@
     "bbPluginSdk": ">=0.4.21"
   },
   "bb": {
-    "name": "Aura",
-    "description": "Personal backgrounds, Capy dithering, six saved slots, and an optional activity overview.",
+    "name": "Engawa",
+    "description": "Living pixel scenery with a strolling cat, themes per thread and project, your own images, and an optional activity overview.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -50,15 +50,10 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "better-sqlite3": "^12.0.0",
+    "cron-parser": "^5.12.1",
+    "hono": "^4.13.28",
     "jsdom": "^26.1.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"
-  },
-  "author": "Mateo Cerquetella",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/MateoCerquetella/bb-plugins.git",
-    "directory": "plugins/aura"
-  },
-  "homepage": "https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/aura"
+  }
 }

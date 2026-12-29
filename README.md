@@ -1,22 +1,27 @@
-# Aura
+# Engawa
 
-Personal PNG/JPG and animated GIF backgrounds, Capy's animated dithering effect, six saved
-slots, and an optional GitHub activity overview for BB. Open **Settings → Aura**,
-or **+ → Actions → Aura** in a thread panel.
+Living pixel scenery for BB, with a small cat that strolls through it. An *engawa*
+is the veranda of a Japanese house, where you sit and look out at the garden.
+
+A fork of [Aura](https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/aura)
+by Mateo Cerquetella (MIT). Everything Aura does is still here:
+personal PNG/JPG and animated GIF backgrounds, Capy's animated dithering effect, six saved
+slots, and an optional GitHub activity overview for BB. Open **Settings → Engawa**,
+or **+ → Actions → Engawa** in a thread panel.
 
 ## Activity overview
 
-Turn on **Activity overview** in **Settings → Aura** to show a compact overview
+Turn on **Activity overview** in **Settings → Engawa** to show a compact overview
 below the native New thread composer. It is off by default and saves immediately,
 without applying or discarding your background draft. This preference stays
 global when switching slots or resetting a background. Composer centering stays
 active with the overview or wallpaper disabled; short windows and long drafts
 remain scrollable. On phones the native composer stays pinned to the bottom of
 the screen, with recent threads scrolling above it and the overview below the
-composer. The overview is part of AURA, with no extra plugin required.
+composer. The overview is part of Engawa, with no extra plugin required.
 
 The BB server needs an authenticated [GitHub CLI](https://cli.github.com/): run
-`gh auth login` directly on that server if necessary. AURA invokes `gh api` against
+`gh auth login` directly on that server if necessary. Engawa invokes `gh api` against
 GitHub; credentials stay in the CLI and are never sent to the browser. The
 overview makes no activity requests while disabled. Results are cached for five
 minutes, with an update time displayed in the UI.
@@ -36,7 +41,7 @@ minutes, with an update time displayed in the UI.
   100 per contribution category. Scoped PR counts and available review counts
   requery that repository. GitHub's global contribution calendar has no repository
   filter, so repository contributions, calendar and patterns display **Unavailable**.
-  AURA never reuses global counts under a repository label.
+  Engawa never reuses global counts under a repository label.
 - **Links:** open your real authored PRs and review-request search on GitHub.
   No invented attention items or example activity ship in the overview.
 
@@ -46,9 +51,9 @@ states omit unconfirmed metrics and offer retry where appropriate. A complete
 empty response shows zero activity explicitly. Source failures never become zero.
 The heatmap scrolls inside its own keyboard-accessible region on narrow screens.
 
-## Use Aura
+## Use Engawa
 
-**On this device** (top of Settings → Aura) picks what this browser or app shows:
+**On this device** (top of Settings → Engawa) picks what this browser or app shows:
 the shared background, one of your saved slots, or **Off** for the plain BB
 theme. It is stored locally, so your Mac can show slot 1 while another machine
 shows slot 3 or no wallpaper at all. Everything else stays shared on the BB server.
@@ -58,7 +63,7 @@ Palette), which is otherwise one setting for the whole server. Pick **BB default
 a custom palette or a plugin palette for this browser or app only; **Shared** follows
 BB again. Light, Dark or System still comes from Settings → Appearance.
 
-In **Settings → Aura**, use **Half wallpaper on New thread**:
+In **Settings → Engawa**, use **Half wallpaper on New thread**:
 
 - **On:** the wallpaper appears in the upper half and fades out at the midpoint.
 - **Off:** New thread shows the full wallpaper.
@@ -71,6 +76,28 @@ Select **Apply background** to save the setting.
   wallpaper starts below it. Turn it on to continue the wallpaper behind the
   top bar. This preference is global and survives slot switches and reset.
 
+- Use **Describe your background** to paint a scene from a prompt, up to 400
+  characters. Press **Paint scene**, or Cmd/Ctrl+Enter. The BB server runs its
+  signed-in Claude Code CLI with no tools, so the prompt (and the current scene,
+  when you are changing one) is sent to Claude and uses that account. Claude
+  returns a validated recipe of shapes, colors and weather, never code or an
+  image: it can arrange what Engawa knows how to draw, not arbitrary pictures.
+- Pick a **theme** for one thread, one project, or everywhere else (the default):
+  use the mountain button in a thread's header, or **Theme for** in Settings →
+  Engawa. The thread wins, then its project, then the default. Themes are the
+  built-in scenes, your saved slots, or **Plain**. To use a painted scene or an
+  image for one project, save it to a slot first. Themes are shared by every
+  device on the server; **Off** in "On this device" still hides everything here.
+- Click the scene to play: pet the cat, click the grass to call it, tap flowers,
+  clouds, the sun or the moon. Only bare wallpaper responds, never text or
+  controls. There are no sounds, scores or reminders.
+- Or choose a **Scene**: one of six built in, or **Your prompt**.
+  Scenes follow this computer's clock using fixed hours: dawn around 5:00-8:00,
+  dusk around 17:30-20:00. A small cat strolls along the hill between rests beside
+  the text column, trots across behind it, and naps between walks at night. Scenes do not track seasons or your location. **Render
+  quality** sets the pixel size and **Scene visibility** its strength. Your image
+  is kept and returns when you pick **None**. With Reduce Motion on, the scene
+  holds still and the sky updates once a minute.
 - Choose or drop a PNG/JPG (up to 32 MB). Large images are resized automatically
   to fit the 2 MB stored-image limit. The preview shows the result before saving.
 - Or choose an animated GIF (up to 8 MB and 4,096 px per side). GIFs are stored as uploaded — resizing
@@ -88,7 +115,7 @@ Select **Apply background** to save the setting.
 - Choose a slot, enter a name, and select **Save slot** to save and apply the draft.
   Occupied slots have an explicit **Replace slot** button. Each slot keeps its
   image and appearance independently; click its card to switch immediately.
-- **New thread screen only** hides Aura inside existing conversations. Apply it
+- **New thread screen only** hides Engawa inside existing conversations. Apply it
   to save. This scope, the Top bar background preference, and the Enabled
   preference remain global when switching slots.
 - **Clear** removes a saved slot without removing the currently displayed image.
@@ -102,41 +129,30 @@ BB-authenticated image route. Images are not sent to Capy or included in prompts
 
 ## Install
 
-Requires BB 0.40+ and SDK 0.4.21+. From the workspace root:
+Requires BB 0.40+ and SDK 0.4.21+. From this folder:
 
 ```sh
 npm install
-npm run check --workspace bb-plugin-aura
-bb plugin install ./plugins/aura --yes
-bb plugin reload aura
+npm run check
+bb plugin install . --yes
 ```
-
-The published background release can also be installed with:
-
-```sh
-bb plugin install git:https://github.com/MateoCerquetella/bb-plugins.git@^0.2.6 \
-  --subdirectory plugins/aura --tag-prefix aura/
-```
-
-This release includes the GitHub activity overview, animated GIF backgrounds,
-and the pattern, motion, and dither choices.
-
-![Alpine wallpaper in Aura](../../docs/media/aura/01-alpine-half.jpg)
-![Moonlight wallpaper in Aura](../../docs/media/aura/02-moonlight-full.jpg)
 
 ## CLI
 
 ```sh
-bb aura status --json
-bb aura slots
-bb aura use 1
-bb aura new-thread-only on
-bb aura new-thread-only off
-bb aura overview on
-bb aura overview off
-bb aura enable
-bb aura disable
-bb aura reset
+bb engawa status --json
+bb engawa slots
+bb engawa use 1
+bb engawa scene autumn-shrine
+bb engawa theme project <project-id> seaside-town
+bb engawa theme thread <thread-id> clear
+bb engawa new-thread-only on
+bb engawa new-thread-only off
+bb engawa overview on
+bb engawa overview off
+bb engawa enable
+bb engawa disable
+bb engawa reset
 ```
 
 Use the settings UI to upload and save slots. CLI output contains metadata,
@@ -151,13 +167,13 @@ Wide Markdown tables get an opaque backing across their entire width, including
 where they extend beyond the normal reading column.
 Half-wallpaper mode applies only to the New thread screen.
 On screens 768px and wider the New thread composer stays centered, with the
-optional overview below it. Below that breakpoint Aura leaves BB's compact
+optional overview below it. Below that breakpoint Engawa leaves BB's compact
 layout untouched: the composer stays pinned to the bottom of the screen for
 one-thumb reach and the Recent list scrolls above it. On phones the Recent list
 sits in its own theme-colored card below the wallpaper, with a quiet heading
 rule and hairline dividers between threads.
 Short windows and long drafts remain scrollable. Background styling follows
-Aura's enable/scope settings; composer centering stays independent of them.
+Engawa's enable/scope settings; composer centering stays independent of them.
 
 ## Effect and verification
 
@@ -166,7 +182,7 @@ the Paper Shaders Apache-2.0 license are recorded in
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). Wallpaper requests stay local;
 the optional overview requests GitHub activity from the BB server.
 
-Aura decorates BB's `root-compose-main-panel` and `thread-detail-timeline-panel`
+Engawa decorates BB's `root-compose-main-panel` and `thread-detail-timeline-panel`
 DOM containers. Recheck these host names when upgrading BB. Canvas/GL resources,
 observers and listeners are disposed when disabling or reloading. Noise and photo animation
 run at the chosen FPS and pause off-screen, when hidden, and for reduced motion.
@@ -174,7 +190,7 @@ GIF frames keep their own timing and are decoded with WebCodecs' `ImageDecoder`;
 without it, the shader shows the first frame. The image/gradient remains if WebGL is unavailable.
 
 ```sh
-npm run check --workspace bb-plugin-aura
+npm run check
 ```
 
 Unit tests cover atomic apply/rejection, six-slot persistence and replacement,

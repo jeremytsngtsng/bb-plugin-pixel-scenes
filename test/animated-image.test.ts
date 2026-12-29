@@ -65,7 +65,7 @@ test("every texture option maps to a distinct shader branch", () => {
   assert.deepEqual(patternUniforms(defaults), { u_shape: 1, u_type: 4, u_motion: 0 });
   assert.notEqual(ANIMATED_PHOTO_SHADER, IMAGE_DITHERING_SHADER);
   assert.match(ANIMATED_PHOTO_SHADER, /uniform float u_motion;/);
-  assert.match(ANIMATED_PHOTO_SHADER, /lum \+ dithering \/ colorSteps \+ auraWave/);
+  assert.match(ANIMATED_PHOTO_SHADER, /lum \+ dithering \/ colorSteps \+ engawaWave/);
 });
 
 test("texture changes rebuild the shader; a still photo stops the animation loop", () => {
@@ -75,7 +75,7 @@ test("texture changes rebuild the shader; a still photo stops the animation loop
   assert.equal(shaderSettingsChanged(defaults, { ...defaults, imageOpacity: .2 }), false);
   const still = { ...defaults, photoMotion: "still" as const };
   assert.equal(shaderAnimates(still, null), true);
-  assert.equal(shaderAnimates(still, "/api/v1/plugins/aura/http/image?v=abc"), false);
-  assert.equal(shaderAnimates(still, "/api/v1/plugins/aura/http/image?v=abc&type=gif"), true);
-  assert.equal(shaderAnimates(defaults, "/api/v1/plugins/aura/http/image?v=abc"), true);
+  assert.equal(shaderAnimates(still, "/api/v1/plugins/engawa/http/image?v=abc"), false);
+  assert.equal(shaderAnimates(still, "/api/v1/plugins/engawa/http/image?v=abc&type=gif"), true);
+  assert.equal(shaderAnimates(defaults, "/api/v1/plugins/engawa/http/image?v=abc"), true);
 });

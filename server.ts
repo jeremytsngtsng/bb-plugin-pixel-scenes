@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHANGED, defaults, settingsSchema, snapshotSchema, applySchema, slotNumberSchema, type Snapshot, type ApplyInput } from "./lib/model.ts";
+import { CHANGED, defaults, SCENES, settingsSchema, setThemeSchema, snapshotSchema, applySchema, slotNumberSchema, themeSchema, type SetTheme, type Snapshot, type ApplyInput } from "./lib/model.ts";
 import { decodeImage } from "./lib/image.ts";
+import { composeRecipe } from "./lib/compose.ts";
+import { MAX_PROMPT, recipeSchema, RECIPE_CHARS } from "./lib/recipe.ts";
 import { activityInputSchema, activityResultSchema } from "./lib/activity.ts";
 import { createActivityService } from "./lib/github.ts";
 
@@ -12,25 +14,32 @@ export const rpcContract = defineRpcContract({
   setDimmer: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   setActivityOverview: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   activity: { input: activityInputSchema, output: activityResultSchema },
+  compose: { input: z.object({ prompt: z.string().trim().min(1).max(MAX_PROMPT), recipe: z.string().max(RECIPE_CHARS) }).strict(), output: z.object({ recipe: z.string().max(RECIPE_CHARS), name: z.string() }) },
   activateSlot: { input: z.object({ slot: slotNumberSchema }).strict(), output: snapshotSchema },
   deleteSlot: { input: z.object({ slot: slotNumberSchema }).strict(), output: snapshotSchema },
+  setTheme: { input: setThemeSchema, output: snapshotSchema },
   reset: { input: z.null(), output: snapshotSchema },
 });
 type Stored = { settings: string; image_info: string | null; image_bytes: Buffer | null };
-export default function aura(bb: BbPluginApi): void {
+export default function engawa(bb: BbPluginApi): void {
   const activity = createActivityService();
   const db = bb.storage.database();
   bb.storage.migrate(db, [
     "CREATE TABLE background (id INTEGER PRIMARY KEY CHECK (id = 1), settings TEXT NOT NULL, image_info TEXT, image_bytes BLOB)",
     "ALTER TABLE background ADD COLUMN active_slot INTEGER",
-    "CREATE TABLE aura_slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6), name TEXT NOT NULL, settings TEXT NOT NULL, image_info TEXT, image_bytes BLOB)",
+    "CREATE TABLE engawa_slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6), name TEXT NOT NULL, settings TEXT NOT NULL, image_info TEXT, image_bytes BLOB)",
+    "CREATE TABLE engawa_themes (scope TEXT NOT NULL CHECK (scope IN ('thread', 'project')), id TEXT NOT NULL, theme TEXT NOT NULL, PRIMARY KEY (scope, id))",
   ]);
   db.prepare("INSERT OR IGNORE INTO background (id, settings) VALUES (1, ?)").run(JSON.stringify(defaults));
   function read(): Snapshot {
     const row = db.prepare("SELECT settings, image_info, active_slot FROM background WHERE id = 1").get() as Stored & { active_slot: number | null };
-    const slots = (db.prepare("SELECT slot, name, settings, image_info FROM aura_slots ORDER BY slot").all() as (Stored & { slot: number; name: string })[])
+    const slots = (db.prepare("SELECT slot, name, settings, image_info FROM engawa_slots ORDER BY slot").all() as (Stored & { slot: number; name: string })[])
       .map(slot => ({ slot: slot.slot, name: slot.name, settings: JSON.parse(slot.settings), image: slot.image_info ? JSON.parse(slot.image_info) : null }));
-    return snapshotSchema.parse({ settings: JSON.parse(row.settings), image: row.image_info ? JSON.parse(row.image_info) : null, slots, activeSlot: row.active_slot });
+    const themes: NonNullable<Snapshot["themes"]> = { thread: {}, project: {} };
+    const chosen = db.prepare("SELECT scope, id, theme FROM engawa_themes").all() as { scope: "thread" | "project"; id: string; theme: string }[];
+    // A theme from a newer Engawa build is skipped, not fatal.
+    for (const { scope, id, theme } of chosen) { const known = themeSchema.safeParse(theme); if (known.success) themes[scope][id] = known.data; }
+    return snapshotSchema.parse({ ...(chosen.length ? { themes } : {}), settings: JSON.parse(row.settings), image: row.image_info ? JSON.parse(row.image_info) : null, slots, activeSlot: row.active_slot });
   }
   function changed(): Snapshot { const value = read(); bb.realtime.publish(CHANGED, null); return value; }
   function apply(input: ApplyInput): Snapshot {
@@ -52,14 +61,14 @@ export default function aura(bb: BbPluginApi): void {
       const activeSlot = value.saveSlot?.slot ?? (sameAppearance ? previous.active_slot : null);
       db.prepare("UPDATE background SET settings = ?, image_info = ?, image_bytes = ?, active_slot = ? WHERE id = 1")
         .run(settings, info, bytes, activeSlot);
-      if (value.saveSlot) db.prepare("INSERT INTO aura_slots (slot, name, settings, image_info, image_bytes) VALUES (?, ?, ?, ?, ?) ON CONFLICT(slot) DO UPDATE SET name=excluded.name, settings=excluded.settings, image_info=excluded.image_info, image_bytes=excluded.image_bytes")
+      if (value.saveSlot) db.prepare("INSERT INTO engawa_slots (slot, name, settings, image_info, image_bytes) VALUES (?, ?, ?, ?, ?) ON CONFLICT(slot) DO UPDATE SET name=excluded.name, settings=excluded.settings, image_info=excluded.image_info, image_bytes=excluded.image_bytes")
         .run(value.saveSlot.slot, value.saveSlot.name, settings, info, bytes);
     })();
     return changed();
   }
   function activate(slot: number): Snapshot {
     db.transaction(() => {
-      const saved = db.prepare("SELECT settings, image_info, image_bytes FROM aura_slots WHERE slot = ?").get(slot) as Stored | undefined;
+      const saved = db.prepare("SELECT settings, image_info, image_bytes FROM engawa_slots WHERE slot = ?").get(slot) as Stored | undefined;
       if (!saved) throw new Error(`Slot ${slot} is empty.`);
       const current = read().settings;
       const settings = settingsSchema.parse({ ...JSON.parse(saved.settings), enabled: current.enabled, newThreadOnly: current.newThreadOnly, dimmerEnabled: current.dimmerEnabled, topbarBackground: current.topbarBackground, activityOverview: current.activityOverview });
@@ -70,36 +79,55 @@ export default function aura(bb: BbPluginApi): void {
   }
   function deleteSlot(slot: number): Snapshot {
     db.transaction(() => {
-      db.prepare("DELETE FROM aura_slots WHERE slot = ?").run(slot);
+      db.prepare("DELETE FROM engawa_slots WHERE slot = ?").run(slot);
       db.prepare("UPDATE background SET active_slot = NULL WHERE active_slot = ?").run(slot);
     })();
+    return changed();
+  }
+  function setTheme({ scope, id, theme }: SetTheme): Snapshot {
+    const slot = theme?.startsWith("slot:") ? Number(theme.slice(5)) : null;
+    if (scope === "default") return slot ? activate(slot) : apply({ settings: settingsSchema.parse({ ...read().settings, scene: theme }), image: { action: "keep" } });
+    if (slot && !read().slots.some(saved => saved.slot === slot)) throw new Error(`Slot ${slot} is empty.`);
+    if (theme) db.prepare("INSERT INTO engawa_themes (scope, id, theme) VALUES (?, ?, ?) ON CONFLICT(scope, id) DO UPDATE SET theme = excluded.theme").run(scope, id, theme);
+    else db.prepare("DELETE FROM engawa_themes WHERE scope = ? AND id = ?").run(scope, id);
     return changed();
   }
   function reset(): Snapshot {
     const current = read().settings;
     return apply({ settings: { ...defaults, enabled: current.enabled, newThreadOnly: current.newThreadOnly, dimmerEnabled: current.dimmerEnabled, topbarBackground: current.topbarBackground, activityOverview: current.activityOverview }, image: { action: "remove" } });
   }
-  bb.rpc.register(rpcContract, { get: read, apply, setDimmer: ({ enabled }) => {
+  const lifetime = new AbortController();
+  bb.onDispose(() => lifetime.abort());
+  let composing = false;
+  async function compose(input: { prompt: string; recipe: string }) {
+    if (composing) throw new Error("Engawa is already painting a scene. Try again in a moment.");
+    composing = true;
+    try {
+      const recipe = await composeRecipe(input.prompt, input.recipe ? recipeSchema.parse(JSON.parse(input.recipe)) : null, lifetime.signal);
+      return { recipe: JSON.stringify(recipe), name: recipe.name };
+    } finally { composing = false; }
+  }
+  bb.rpc.register(rpcContract, { compose, get: read, apply, setDimmer: ({ enabled }) => {
     const current = read().settings;
     return apply({ settings: { ...current, dimmerEnabled: enabled, fade: enabled && current.fade === 0 ? 1 : current.fade }, image: { action: "keep" } });
   }, setActivityOverview: ({ enabled }) => apply({ settings: { ...read().settings, activityOverview: enabled }, image: { action: "keep" } }),
-  activity: input => read().settings.activityOverview ? activity(input) : Promise.resolve({ status: "unavailable" as const, message: "Enable Activity overview in Settings → Aura.", data: null }),
-  activateSlot: ({slot}) => activate(slot), deleteSlot: ({slot}) => deleteSlot(slot), reset });
+  activity: input => read().settings.activityOverview ? activity(input) : Promise.resolve({ status: "unavailable" as const, message: "Enable Activity overview in Settings → Engawa.", data: null }),
+  activateSlot: ({slot}) => activate(slot), deleteSlot: ({slot}) => deleteSlot(slot), setTheme, reset });
   bb.http.route("GET", "/image", c => {
     const version = c.req.query("v");
     if (!version || !/^[a-f0-9]{24}$/.test(version)) return c.notFound();
     // A saved slot keeps its own image, even when the active image changes.
-    const row = db.prepare("SELECT image_info, image_bytes FROM background WHERE json_extract(image_info, '$.version') = ? UNION ALL SELECT image_info, image_bytes FROM aura_slots WHERE json_extract(image_info, '$.version') = ? LIMIT 1").get(version, version) as Stored | undefined;
+    const row = db.prepare("SELECT image_info, image_bytes FROM background WHERE json_extract(image_info, '$.version') = ? UNION ALL SELECT image_info, image_bytes FROM engawa_slots WHERE json_extract(image_info, '$.version') = ? LIMIT 1").get(version, version) as Stored | undefined;
     if (!row?.image_info || !row.image_bytes) return c.notFound();
     return new Response(new Uint8Array(row.image_bytes), { headers: {
       "Content-Type": JSON.parse(row.image_info).mime, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'",
     } });
   });
-  const usage = "bb aura status [--json]\nbb aura enable|disable|reset\nbb aura slots\nbb aura use <1-6>\nbb aura new-thread-only on|off\nbb aura overview on|off\nOpen Settings → Aura to upload images, save slots and toggle Activity overview.";
+  const usage = `bb engawa status [--json]\nbb engawa enable|disable|reset\nbb engawa slots\nbb engawa use <1-6>\nbb engawa scene ${SCENES.join("|")}\nbb engawa theme default <theme>\nbb engawa theme project|thread <id> <theme>|clear\n  themes: ${themeSchema.options.join(", ")}\nbb engawa new-thread-only on|off\nbb engawa overview on|off\nOpen Settings → Engawa to upload images, save slots and toggle Activity overview.`;
   bb.cli.register({
-    name: "aura", summary: "Manage Aura backgrounds and saved slots",
-    commands: ["status", "enable", "disable", "reset", "slots", "use", "new-thread-only", "overview"].map(name => ({ name, summary: `Aura ${name}`, usage: `bb aura ${name}` })),
+    name: "engawa", summary: "Manage Engawa backgrounds and saved slots",
+    commands: ["status", "enable", "disable", "reset", "slots", "use", "scene", "theme", "new-thread-only", "overview"].map(name => ({ name, summary: `Engawa ${name}`, usage: `bb engawa ${name}` })),
     async run(argv) {
       const [command, ...args] = argv.filter(arg => arg !== "--json");
       if (!command || command === "help" || command === "--help") return { exitCode: 0, stdout: usage };
@@ -110,6 +138,12 @@ export default function aura(bb: BbPluginApi): void {
           else if (command === "enable" || command === "disable") result = apply({ settings: { ...read().settings, enabled: command === "enable" }, image: { action: "keep" } });
           else result = command === "slots" ? read().slots : read();
         } else if (command === "use" && args.length === 1 && /^[1-6]$/.test(args[0]!)) result = activate(Number(args[0]));
+        else if (command === "scene" && args.length === 1 && SCENES.some(scene => scene === args[0])) result = apply({ settings: settingsSchema.parse({ ...read().settings, scene: args[0] }), image: { action: "keep" } });
+        else if (command === "theme" && (args[0] === "default" ? args.length === 2 : args.length === 3)) {
+          const theme = args.at(-1), input = setThemeSchema.safeParse({ scope: args[0], id: args[0] === "default" ? null : args[1], theme: theme === "clear" ? null : theme });
+          if (!input.success) return { exitCode: 1, stderr: usage };
+          result = setTheme(input.data);
+        }
         else if (command === "new-thread-only" && args.length === 1 && ["on", "off"].includes(args[0]!)) result = apply({ settings: { ...read().settings, newThreadOnly: args[0] === "on" }, image: { action: "keep" } });
         else if (command === "overview" && args.length === 1 && ["on", "off"].includes(args[0]!)) result = apply({ settings: { ...read().settings, activityOverview: args[0] === "on" }, image: { action: "keep" } });
         else return { exitCode: 1, stderr: usage };
