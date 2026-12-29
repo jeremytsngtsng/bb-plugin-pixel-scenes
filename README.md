@@ -1,55 +1,34 @@
-# Engawa
+# Pixel Scenes
 
-Living pixel scenery for BB, with a small cat, or a whole farm, that strolls through it. An *engawa*
-is the veranda of a Japanese house, where you sit and look out at the garden.
+Living pixel scenes behind your BB chats, lit by your own clock, with pets that walk
+around in them. Poke a pet, or pick it up and toss it.
+
+![A pixel meadow behind the New thread screen](./screenshots/new-thread.png)
 
 A fork of [Aura](https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/aura)
-by Mateo Cerquetella (MIT). Aura's personal PNG/JPG and animated GIF backgrounds,
-Capy's animated dithering, six saved looks and the optional GitHub activity overview
-are still here. Open the palette icon in a thread's right panel, or **Settings → Engawa**.
+by Mateo Cerquetella (MIT). Aura's personal PNG, JPG and GIF backgrounds, Capy's
+animated dithering, six saved looks and the optional GitHub activity overview are
+still here.
 
-## Activity overview
+## Install
 
-Turn on **Activity overview** in **Settings → Engawa** to show a compact overview
-below the native New thread composer. It is off by default. This preference stays
-global when switching looks or resetting a background. Composer centering stays
-active with the overview or wallpaper disabled; short windows and long drafts
-remain scrollable. On phones the native composer stays pinned to the bottom of
-the screen, with recent threads scrolling above it and the overview below the
-composer. The overview is part of Engawa, with no extra plugin required.
+Requires BB 0.40+.
 
-The BB server needs an authenticated [GitHub CLI](https://cli.github.com/): run
-`gh auth login` directly on that server if necessary. Engawa invokes `gh api` against
-GitHub; credentials stay in the CLI and are never sent to the browser. The
-overview makes no activity requests while disabled. Results are cached for five
-minutes, with an update time displayed in the UI.
+```sh
+bb plugin install pixel-scenes@bb-community
+```
 
-- **Contributions:** actual dated GitHub contribution-calendar counts. The
-  selected period covers 30, 90 or 365 inclusive UTC dates ending today. Dates
-  retain GitHub's contribution-day attribution; today's counts are still changing.
-- **PRs opened / merged:** authored PR counts by creation or merge date. These
-  use different events and can differ from contribution totals.
-- **Review contributions:** GitHub's counted pull-request review contributions,
-  rather than every individual review comment.
-- **Patterns:** longest consecutive active streak within the selected period;
-  current streak ends today or, if today has zero contributions, yesterday.
-  Busiest date/month come from dated counts; earliest dates win ties. Streaks
-  are bounded by the selected interval.
-- **Repositories:** actual contribution repositories returned by GitHub, up to
-  100 per contribution category. Scoped PR counts and available review counts
-  requery that repository. GitHub's global contribution calendar has no repository
-  filter, so repository contributions, calendar and patterns display **Unavailable**.
-  Engawa never reuses global counts under a repository label.
-- **Links:** open your real authored PRs and review-request search on GitHub.
-  No invented attention items or example activity ship in the overview.
+Then open the palette icon in a thread's right panel, or **Settings → Pixel Scenes**.
 
-Visibility follows the authenticated account's GitHub permissions and private
-contribution settings. Loading, incomplete, missing-authentication and API-error
-states omit unconfirmed metrics and offer retry where appropriate. A complete
-empty response shows zero activity explicitly. Source failures never become zero.
-The heatmap scrolls inside its own keyboard-accessible region on narrow screens.
+To work on it, clone this repository and run:
 
-## Use Engawa
+```sh
+npm install
+npm run check
+bb plugin install . --yes
+```
+
+## Use Pixel Scenes
 
 Changes save by themselves. The picture at the top of the editor shows them first.
 
@@ -62,7 +41,7 @@ Changes save by themselves. The picture at the top of the editor shows them firs
 - The BB server runs its signed-in Claude Code CLI with no tools, so the prompt
   (and the current scene or character, when you change one) is sent to Claude and
   uses that account. Claude returns a checked recipe of shapes, colors and
-  weather, never code or an image: it can arrange what Engawa knows how to draw.
+  weather, never code or an image: it can arrange what Pixel Scenes knows how to draw.
 - Scenes follow this computer's clock with fixed hours: dawn around 5:00-8:00,
   dusk around 17:30-20:00. They do not track seasons or your location.
 - **Save this look** keeps up to six looks, each with its own image.
@@ -114,32 +93,63 @@ Settings are shared across this BB server and its remote clients. Other windows
 refresh on focus or within 15 seconds. Images stay in plugin-owned SQLite, are served
 through a BB-authenticated route, and are never sent to Capy or included in prompts.
 
-## Install
+## Activity overview
 
-Requires BB 0.40+ and SDK 0.4.21+. From this folder:
+Turn on **Activity overview** in **Settings → Pixel Scenes** to show a compact overview
+below the native New thread composer. It is off by default. This preference stays
+global when switching looks or resetting a background. Composer centering stays
+active with the overview or wallpaper disabled; short windows and long drafts
+remain scrollable. On phones the native composer stays pinned to the bottom of
+the screen, with recent threads scrolling above it and the overview below the
+composer. The overview is part of Pixel Scenes, with no extra plugin required.
 
-```sh
-npm install
-npm run check
-bb plugin install . --yes
-```
+The BB server needs an authenticated [GitHub CLI](https://cli.github.com/): run
+`gh auth login` directly on that server if necessary. Pixel Scenes invokes `gh api` against
+GitHub; credentials stay in the CLI and are never sent to the browser. The
+overview makes no activity requests while disabled. Results are cached for five
+minutes, with an update time displayed in the UI.
+
+- **Contributions:** actual dated GitHub contribution-calendar counts. The
+  selected period covers 30, 90 or 365 inclusive UTC dates ending today. Dates
+  retain GitHub's contribution-day attribution; today's counts are still changing.
+- **PRs opened / merged:** authored PR counts by creation or merge date. These
+  use different events and can differ from contribution totals.
+- **Review contributions:** GitHub's counted pull-request review contributions,
+  rather than every individual review comment.
+- **Patterns:** longest consecutive active streak within the selected period;
+  current streak ends today or, if today has zero contributions, yesterday.
+  Busiest date/month come from dated counts; earliest dates win ties. Streaks
+  are bounded by the selected interval.
+- **Repositories:** actual contribution repositories returned by GitHub, up to
+  100 per contribution category. Scoped PR counts and available review counts
+  requery that repository. GitHub's global contribution calendar has no repository
+  filter, so repository contributions, calendar and patterns display **Unavailable**.
+  Pixel Scenes never reuses global counts under a repository label.
+- **Links:** open your real authored PRs and review-request search on GitHub.
+  No invented attention items or example activity ship in the overview.
+
+Visibility follows the authenticated account's GitHub permissions and private
+contribution settings. Loading, incomplete, missing-authentication and API-error
+states omit unconfirmed metrics and offer retry where appropriate. A complete
+empty response shows zero activity explicitly. Source failures never become zero.
+The heatmap scrolls inside its own keyboard-accessible region on narrow screens.
 
 ## CLI
 
 ```sh
-bb engawa status --json
-bb engawa slots
-bb engawa use 1
-bb engawa scene autumn-shrine
-bb engawa theme project <project-id> seaside-town
-bb engawa theme thread <thread-id> clear
-bb engawa new-thread-only on
-bb engawa new-thread-only off
-bb engawa overview on
-bb engawa overview off
-bb engawa enable
-bb engawa disable
-bb engawa reset
+bb pixel-scenes status --json
+bb pixel-scenes slots
+bb pixel-scenes use 1
+bb pixel-scenes scene autumn-shrine
+bb pixel-scenes theme project <project-id> seaside-town
+bb pixel-scenes theme thread <thread-id> clear
+bb pixel-scenes new-thread-only on
+bb pixel-scenes new-thread-only off
+bb pixel-scenes overview on
+bb pixel-scenes overview off
+bb pixel-scenes enable
+bb pixel-scenes disable
+bb pixel-scenes reset
 ```
 
 Slots are the saved looks. Use the editor to upload images and save looks. CLI output contains metadata,
@@ -154,13 +164,13 @@ Wide Markdown tables get a backing across their entire width, including where th
 extend beyond the normal reading column.
 Half height applies only to the New thread screen.
 On screens 768px and wider the New thread composer stays centered, with the
-optional overview below it. Below that breakpoint Engawa leaves BB's compact
+optional overview below it. Below that breakpoint Pixel Scenes leaves BB's compact
 layout untouched: the composer stays pinned to the bottom of the screen for
 one-thumb reach and the Recent list scrolls above it. On phones the Recent list
 sits in its own theme-colored card below the wallpaper, with a quiet heading
 rule and hairline dividers between threads.
 Short windows and long drafts remain scrollable. Background styling follows
-Engawa's enable/scope settings; composer centering stays independent of them.
+Pixel Scenes' enable/scope settings; composer centering stays independent of them.
 
 ## Effect and verification
 
@@ -169,7 +179,7 @@ the Paper Shaders Apache-2.0 license are recorded in
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). Wallpaper requests stay local;
 the optional overview requests GitHub activity from the BB server.
 
-Engawa decorates BB's `root-compose-main-panel` and `thread-detail-timeline-panel`
+Pixel Scenes decorates BB's `root-compose-main-panel` and `thread-detail-timeline-panel`
 DOM containers. Recheck these host names when upgrading BB. Canvas/GL resources,
 observers and listeners are disposed when disabling or reloading. Noise and photo animation
 run at the chosen FPS and pause off-screen, when hidden, and for reduced motion.

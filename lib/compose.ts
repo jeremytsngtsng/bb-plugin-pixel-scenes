@@ -44,7 +44,7 @@ function ask<T>(system: string, shape: z.ZodType<T>, input: string, signal: Abor
         reject(new Error(missing ? "Drawing from a prompt needs Claude Code installed and signed in on the BB server." : "Claude could not draw this. Check that Claude Code is signed in on the BB server, then try again.")); return;
       }
       try { resolve(z.object({ structured_output: shape }).parse(JSON.parse(stdout)).structured_output); }
-      catch { reject(new Error("Claude returned something Engawa cannot draw. Try describing it differently.")); }
+      catch { reject(new Error("Claude returned something Pixel Scenes cannot draw. Try describing it differently.")); }
     });
     child.stdin?.on("error", () => {}); // The exit callback reports a CLI that closed early.
     child.stdin?.end(input);

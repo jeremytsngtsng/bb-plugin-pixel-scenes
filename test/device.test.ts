@@ -8,7 +8,7 @@ const shared: Snapshot = {
   slots: [{ slot: 2, name: "Mac", settings: { ...defaults, imageOpacity: 0.3, topbarBackground: false }, image }],
 };
 
-test("device choice picks a slot, turns Engawa off, or follows the shared background", () => {
+test("device choice picks a slot, turns Pixel Scenes off, or follows the shared background", () => {
   assert.equal(forDevice(shared, "shared"), shared);
   assert.equal(forDevice(shared, "off").settings.enabled, false);
   const mac = forDevice(shared, 2);

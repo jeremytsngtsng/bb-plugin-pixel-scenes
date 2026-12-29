@@ -1,4 +1,4 @@
-// Real New thread UI at phone and desktop widths. Read-only: routes the Engawa
+// Real New thread UI at phone and desktop widths. Read-only: routes the Pixel Scenes
 // RPC with a fixture snapshot so the user's saved background is untouched.
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -7,7 +7,7 @@ const base = process.env.BB_BASE_URL || 'http://127.0.0.1:38886';
 const shots = process.env.BB_SCREENSHOT_DIR || process.env.BB_THREAD_STORAGE;
 if (!shots) throw new Error('Set BB_SCREENSHOT_DIR');
 await mkdir(shots, { recursive: true });
-const saved = (await (await fetch(base + '/api/v1/plugins/engawa/rpc/get', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' })).json()).result;
+const saved = (await (await fetch(base + '/api/v1/plugins/pixel-scenes/rpc/get', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' })).json()).result;
 const state = { ...saved, settings: { ...saved.settings, enabled: true, newThreadOnly: false, dimmerEnabled: true } };
 const browser = await chromium.launch({
   headless: true,
@@ -17,9 +17,9 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(20000);
-  await page.route('**/api/v1/plugins/engawa/rpc/get', route => route.fulfill({ json: { ok: true, result: state } }));
+  await page.route('**/api/v1/plugins/pixel-scenes/rpc/get', route => route.fulfill({ json: { ok: true, result: state } }));
   await page.goto(base);
-  await page.locator('#root-compose-main-panel .engawa-capy-ink[data-half-wallpaper] canvas[data-rendered]').waitFor();
+  await page.locator('#root-compose-main-panel .pixel-scenes-capy-ink[data-half-wallpaper] canvas[data-rendered]').waitFor();
   await page.waitForTimeout(500);
 
   const measure = () => page.evaluate(() => {
@@ -46,8 +46,8 @@ try {
       viewportScrollable: viewport ? viewport.scrollHeight > viewport.clientHeight : false,
       overflow: panel.scrollWidth - panel.clientWidth,
       pageOverflow: document.documentElement.scrollWidth - innerWidth,
-      ink: !!panel.querySelector('.engawa-capy-ink'),
-      mask: getComputedStyle(panel.querySelector('.engawa-capy-ink')).maskImage,
+      ink: !!panel.querySelector('.pixel-scenes-capy-ink'),
+      mask: getComputedStyle(panel.querySelector('.pixel-scenes-capy-ink')).maskImage,
     };
   });
 
@@ -76,9 +76,9 @@ try {
 
   const darkPage = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', reducedMotion: 'reduce' });
   darkPage.setDefaultTimeout(20000);
-  await darkPage.route('**/api/v1/plugins/engawa/rpc/get', route => route.fulfill({ json: { ok: true, result: state } }));
+  await darkPage.route('**/api/v1/plugins/pixel-scenes/rpc/get', route => route.fulfill({ json: { ok: true, result: state } }));
   await darkPage.goto(base);
-  await darkPage.locator('#root-compose-main-panel .engawa-capy-ink[data-half-wallpaper] canvas[data-rendered]').waitFor();
+  await darkPage.locator('#root-compose-main-panel .pixel-scenes-capy-ink[data-half-wallpaper] canvas[data-rendered]').waitFor();
   await darkPage.waitForTimeout(500);
   const dark = await darkPage.evaluate(() => {
     const panel = document.querySelector('#root-compose-main-panel');

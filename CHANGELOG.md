@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 - 2026-12-30
+
+- First public release, under a new name: **Pixel Scenes**, formerly Engawa. The plugin
+  id, the settings page and the command are now `pixel-scenes`.
+
 ## 0.6.0 - 2026-12-29
 
 - Add **Motion**: Automatic, Full, Battery saver and Off. Automatic saves power while

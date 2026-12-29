@@ -259,10 +259,10 @@ function feel(animal: Animal, mood: Reaction): Spark[] {
 
 /** True when nothing but the wallpaper is under the pointer: no control, text or painted surface. */
 // Where messages sit. Its page is a layer of its own, so clear ones let clicks reach the scene.
-const PAGE = ".thread-scrollbar > div > .mx-auto, .engawa-preview-page";
+const PAGE = ".thread-scrollbar > div > .mx-auto, .pixel-scenes-preview-page";
 function onWallpaper(target: EventTarget | null, panel: HTMLElement): boolean {
   if (!(target instanceof HTMLElement) || target.closest("a,button,input,select,textarea,label,summary,[contenteditable]")) return false;
-  if (!["clear", "liquid"].includes(panel.dataset.engawaReading ?? "") && target.closest(PAGE)) return false;
+  if (!["clear", "liquid"].includes(panel.dataset.pixelScenesReading ?? "") && target.closest(PAGE)) return false;
   if ([...target.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) return false;
   for (let at: HTMLElement | null = target; at && at !== panel; at = at.parentElement) { const { backgroundColor, backgroundImage } = getComputedStyle(at); if (backgroundImage !== "none" || !/^transparent$|[,/] ?0\)$/.test(backgroundColor)) return false; }
   return panel.contains(target);
@@ -300,9 +300,9 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   if (!context) return null;
   const ctx = context, recipe = recipeFor(settings), looks: Avatar[] = castOf(settings.animals ?? recipe.animals);
   const actors = settings.style === "characters" ? document.createElement("canvas") : null, stage = actors?.getContext("2d") ?? ctx;
-  parent.append(canvas); if (actors) { actors.className = "engawa-actors"; parent.append(actors); }
+  parent.append(canvas); if (actors) { actors.className = "pixel-scenes-actors"; parent.append(actors); }
   const pace = watchPace(() => settings.motion, () => schedule());
-  const panel = parent.closest(".engawa-capy-layer")?.parentElement ?? parent;
+  const panel = parent.closest(".pixel-scenes-capy-layer")?.parentElement ?? parent;
   let cast: Animal[] = [], ranges: Range[] = [], sparks: Spark[] = [], rustle = { x: 0, at: -99 }, squash: { x: number; at: number } = { x: 0, at: -99 };
   let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setTimeout> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
   let tick = 1; // The first frame, and the only reduced-motion pose, has open eyes.
@@ -441,18 +441,18 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
     if (held && event.pointerId === held.id && frame) {
       if (!held.moved && Math.hypot(event.clientX - held.from[0], event.clientY - held.from[1]) < 5) return;
       const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * frame.w, y = (event.clientY - box.top) / box.height * frame.h, { animal } = held;
-      held.moved = true; panel.dataset.engawaPlayable = "held";
+      held.moved = true; panel.dataset.pixelScenesPlayable = "held";
       animal.held = true; animal.mood = null; animal.walked = null; animal.rise = 0; animal.x = Math.min(frame.w - 8, Math.max(8, x)); animal.lift = Math.max(0, ground(animal.x) - y - 7);
       held.trail = [...held.trail, { x: animal.x, y: animal.lift, at: event.timeStamp }].filter(point => event.timeStamp - point.at < 90); fly();
       return;
     }
     if (event.pointerType === "touch") return;
     const found = at && hit(...at);
-    if (found && found.kind !== "ground" && onWallpaper(event.target, panel)) panel.dataset.engawaPlayable = found.kind; else delete panel.dataset.engawaPlayable;
+    if (found && found.kind !== "ground" && onWallpaper(event.target, panel)) panel.dataset.pixelScenesPlayable = found.kind; else delete panel.dataset.pixelScenesPlayable;
   }
   function release(event: PointerEvent): void {
     if (!held || event.pointerId !== held.id) return;
-    const { animal, moved, trail } = held; held = null; delete panel.dataset.engawaPlayable;
+    const { animal, moved, trail } = held; held = null; delete panel.dataset.pixelScenesPlayable;
     if (!moved) { if (event.type === "pointerup") poke(animal); draw(); return; }
     // Throw it as fast as the hand was moving when it let go.
     const first = trail[0], last = trail.at(-1), spell = first && last ? Math.max(FAST_MS, last.at - first.at) / FAST_MS : 1, speed = (value: number) => Math.min(7, Math.max(-7, value / spell));
@@ -509,7 +509,7 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
       clearTimeout(timer); clearInterval(fast); cancelAnimationFrame(queued); listening.abort();
       resizeObserver.disconnect(); intersection.disconnect();
       document.removeEventListener("visibilitychange", schedule); pace.stop();
-      delete panel.dataset.engawaPlayable; canvas.remove(); actors?.remove();
+      delete panel.dataset.pixelScenesPlayable; canvas.remove(); actors?.remove();
     },
   };
 }

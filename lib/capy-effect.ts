@@ -7,50 +7,50 @@ import { CELL, CHARACTER_SHADER, drawGlyphs, glyphMask, lightRange } from "./cha
 import { openAnimatedImage, type FramePlayer } from "./animated-image.ts";
 
 export const CAPY_CSS = `
-.engawa-capy-layer { position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden; border-radius:inherit; }
-.engawa-capy-air, .engawa-capy-ink, .engawa-capy-fade { position:absolute; inset:0; pointer-events:none; }
-.engawa-capy-air { background:linear-gradient(180deg in oklab, var(--engawa-panel, #f9fafc) 0%, var(--background, #fff) 100%); }
-.engawa-capy-ink { background-position:center; background-repeat:no-repeat; background-size:var(--engawa-fit, cover); }
+.pixel-scenes-capy-layer { position:absolute; inset:0; z-index:-1; pointer-events:none; overflow:hidden; border-radius:inherit; }
+.pixel-scenes-capy-air, .pixel-scenes-capy-ink, .pixel-scenes-capy-fade { position:absolute; inset:0; pointer-events:none; }
+.pixel-scenes-capy-air { background:linear-gradient(180deg in oklab, var(--pixel-scenes-panel, #f9fafc) 0%, var(--background, #fff) 100%); }
+.pixel-scenes-capy-ink { background-position:center; background-repeat:no-repeat; background-size:var(--pixel-scenes-fit, cover); }
 
-.engawa-capy-ink canvas { display:block; position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; }
-.engawa-capy-focus { position:absolute; top:46%; left:50%; width:1360px; height:680px; transform:translate(-50%,-50%); }
-.engawa-capy-focus::after { content:""; position:absolute; inset:160px; border-radius:48px; background:rgba(255,255,255,.88); filter:blur(88px); }
-.engawa-capy-fade { background:linear-gradient(to bottom,rgba(255,255,255,0) 30%,rgba(255,255,255,.48) 48%,rgba(255,255,255,.86) 66%,#fff 82%); }
-.dark .engawa-capy-air { display:none; }
-.dark .engawa-capy-focus::after { background:rgba(0,0,0,.9); }
-.dark .engawa-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
+.pixel-scenes-capy-ink canvas { display:block; position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; }
+.pixel-scenes-capy-focus { position:absolute; top:46%; left:50%; width:1360px; height:680px; transform:translate(-50%,-50%); }
+.pixel-scenes-capy-focus::after { content:""; position:absolute; inset:160px; border-radius:48px; background:rgba(255,255,255,.88); filter:blur(88px); }
+.pixel-scenes-capy-fade { background:linear-gradient(to bottom,rgba(255,255,255,0) 30%,rgba(255,255,255,.48) 48%,rgba(255,255,255,.86) 66%,#fff 82%); }
+.dark .pixel-scenes-capy-air { display:none; }
+.dark .pixel-scenes-capy-focus::after { background:rgba(0,0,0,.9); }
+.dark .pixel-scenes-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
 /* The page behind the messages. It is a layer of its own, so fading it never touches the words. */
-.engawa-page { display:none; position:absolute; inset:0 auto 0 calc(50% - min(380px,50%)); z-index:-1; width:min(760px,100%); pointer-events:none; box-shadow:0 0 0 1px var(--border); background:color-mix(in oklab,var(--background) var(--engawa-surface),transparent); }
-:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="liquid"],[data-engawa-reading="clear"]:has(> .engawa-page:not([data-edge="none"]))) > .engawa-page:not([hidden]) { display:block; }
+.pixel-scenes-page { display:none; position:absolute; inset:0 auto 0 calc(50% - min(380px,50%)); z-index:-1; width:min(760px,100%); pointer-events:none; box-shadow:0 0 0 1px var(--border); background:color-mix(in oklab,var(--background) var(--pixel-scenes-surface),transparent); }
+:is([data-pixel-scenes-reading="tinted"],[data-pixel-scenes-reading="glass"],[data-pixel-scenes-reading="liquid"],[data-pixel-scenes-reading="clear"]:has(> .pixel-scenes-page:not([data-edge="none"]))) > .pixel-scenes-page:not([hidden]) { display:block; }
 /* The brightness trim keeps software renderers from overflowing white under a mask. */
-[data-engawa-reading="glass"] > .engawa-page { -webkit-backdrop-filter:blur(var(--engawa-blur)) brightness(.98); backdrop-filter:blur(var(--engawa-blur)) brightness(.98); }
-[data-engawa-reading="clear"] > .engawa-page { background:var(--background); }
-.engawa-page:not([data-edge="none"]) { box-shadow:none; }
+[data-pixel-scenes-reading="glass"] > .pixel-scenes-page { -webkit-backdrop-filter:blur(var(--pixel-scenes-blur)) brightness(.98); backdrop-filter:blur(var(--pixel-scenes-blur)) brightness(.98); }
+[data-pixel-scenes-reading="clear"] > .pixel-scenes-page { background:var(--background); }
+.pixel-scenes-page:not([data-edge="none"]) { box-shadow:none; }
 /* Clear glass with a lit rim. The scene bends its picture under that rim. */
-[data-engawa-reading="liquid"] > .engawa-page {
-  --engawa-shine:#fff;
-  background:linear-gradient(135deg,color-mix(in srgb,var(--engawa-shine) 22%,transparent),transparent 28% 72%,color-mix(in srgb,var(--engawa-shine) 14%,transparent)),color-mix(in oklab,var(--background) calc(var(--engawa-surface) * .5),transparent);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--engawa-shine) 45%,transparent),inset 1.5px 1.5px 1px color-mix(in srgb,var(--engawa-shine) 75%,transparent),inset 0 0 22px color-mix(in srgb,var(--engawa-shine) 35%,transparent),0 0 36px #0003;
-  -webkit-backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98);
+[data-pixel-scenes-reading="liquid"] > .pixel-scenes-page {
+  --pixel-scenes-shine:#fff;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--pixel-scenes-shine) 22%,transparent),transparent 28% 72%,color-mix(in srgb,var(--pixel-scenes-shine) 14%,transparent)),color-mix(in oklab,var(--background) calc(var(--pixel-scenes-surface) * .5),transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pixel-scenes-shine) 45%,transparent),inset 1.5px 1.5px 1px color-mix(in srgb,var(--pixel-scenes-shine) 75%,transparent),inset 0 0 22px color-mix(in srgb,var(--pixel-scenes-shine) 35%,transparent),0 0 36px #0003;
+  -webkit-backdrop-filter:blur(calc(var(--pixel-scenes-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--pixel-scenes-blur) * .3)) saturate(1.4) brightness(.98);
 }
-.dark [data-engawa-reading="liquid"] > .engawa-page { --engawa-shine:#ffffff70; }
-.engawa-capy-ink[data-half-wallpaper] {
+.dark [data-pixel-scenes-reading="liquid"] > .pixel-scenes-page { --pixel-scenes-shine:#ffffff70; }
+.pixel-scenes-capy-ink[data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
   mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
 }
 /* Fit the whole scene, cat included, above the same midpoint. */
-.engawa-capy-ink[data-scene][data-half-wallpaper] {
+.pixel-scenes-capy-ink[data-scene][data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 42%, transparent 50%);
   mask-image:linear-gradient(to bottom, #000 42%, transparent 50%);
 }
-.engawa-capy-ink[data-scene][data-half-wallpaper] canvas { height:50%; }
-.engawa-capy-ink canvas[data-characters] { image-rendering:auto; }
-.engawa-capy-ink canvas.engawa-actors { z-index:1; }
+.pixel-scenes-capy-ink[data-scene][data-half-wallpaper] canvas { height:50%; }
+.pixel-scenes-capy-ink canvas[data-characters] { image-rendering:auto; }
+.pixel-scenes-capy-ink canvas.pixel-scenes-actors { z-index:1; }
 /* A styled scene still drives the picture and the clicks from its own hidden canvas. */
-.engawa-capy-ink[data-styled] > canvas:first-of-type { visibility:hidden; }
-[data-engawa-playable] { cursor:grab; }
-[data-engawa-playable="sun"], [data-engawa-playable="cloud"], [data-engawa-playable="prop"] { cursor:pointer; }
-[data-engawa-playable="held"], [data-engawa-playable="held"] * { cursor:grabbing !important; }
+.pixel-scenes-capy-ink[data-styled] > canvas:first-of-type { visibility:hidden; }
+[data-pixel-scenes-playable] { cursor:grab; }
+[data-pixel-scenes-playable="sun"], [data-pixel-scenes-playable="cloud"], [data-pixel-scenes-playable="prop"] { cursor:pointer; }
+[data-pixel-scenes-playable="held"], [data-pixel-scenes-playable="held"] * { cursor:grabbing !important; }
 
 `;
 
@@ -101,18 +101,18 @@ export function edgeMask(edge: BackgroundSettings["edge"], fade: number, inverte
 function fadeOut(element: HTMLElement, ...shape: Parameters<typeof edgeMask>): void { element.style.maskImage = edgeMask(...shape); element.style.maskComposite = shape[2] ? "add" : "intersect"; }
 
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
-  const layer = document.createElement("div"); layer.className = "engawa-capy-layer"; layer.ariaHidden = "true";
-  const air = document.createElement("div"); air.className = "engawa-capy-air";
-  const ink = document.createElement("div"); ink.className = "engawa-capy-ink";
-  const focus = document.createElement("div"); focus.className = "engawa-capy-focus";
-  const fade = document.createElement("div"); fade.className = "engawa-capy-fade";
+  const layer = document.createElement("div"); layer.className = "pixel-scenes-capy-layer"; layer.ariaHidden = "true";
+  const air = document.createElement("div"); air.className = "pixel-scenes-capy-air";
+  const ink = document.createElement("div"); ink.className = "pixel-scenes-capy-ink";
+  const focus = document.createElement("div"); focus.className = "pixel-scenes-capy-focus";
+  const fade = document.createElement("div"); fade.className = "pixel-scenes-capy-fade";
   layer.append(air, ink, focus, fade); parent.prepend(layer);
-  const page = document.createElement("div"); page.className = "engawa-page"; page.ariaHidden = "true"; layer.after(page);
+  const page = document.createElement("div"); page.className = "pixel-scenes-page"; page.ariaHidden = "true"; layer.after(page);
   /** Line the page up with the messages, and tell it how much the composer covers. */
   function align(): void {
     const column = parent.querySelector(".thread-scrollbar > div > .mx-auto")?.getBoundingClientRect(), foot = parent.querySelector<HTMLElement>("[data-scroll-footer]");
     if (column?.width) { page.style.left = `${column.left - parent.getBoundingClientRect().left}px`; page.style.width = `${column.width}px`; }
-    page.style.setProperty("--engawa-foot-height", `${foot?.offsetHeight ?? 0}px`);
+    page.style.setProperty("--pixel-scenes-foot-height", `${foot?.offsetHeight ?? 0}px`);
     // The scene bends its own picture under the rim. An SVG filter would do it again on every frame of the page.
     scene?.bend(settings.reading === "liquid" && !page.hidden ? [page.offsetLeft, page.offsetLeft + page.offsetWidth] : null);
   }
@@ -131,7 +131,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // Chats rest at the newest message, pages at their top.
     const top = area.scrollTop, distance = parent.id !== "thread-detail-timeline-panel" ? top : top < 0 ? -top : area.scrollHeight - area.clientHeight - top;
     const away = 1 - Math.exp(-Math.max(0, distance) / 1400), speed = from === null ? 0 : (distance - from) / area.clientHeight; from = distance;
-    if (settings.scroll === "fade") ink.style.setProperty("--engawa-away", String(1 - away * .85));
+    if (settings.scroll === "fade") ink.style.setProperty("--pixel-scenes-away", String(1 - away * .85));
     else if (scene) scene.scroll(away, speed);
     else if (settings.scroll === "parallax" && pace.now() !== "still") ink.style.transform = `translateY(${(away * 8 - 4).toFixed(2)}%) scale(1.08)`;
   }
@@ -148,16 +148,16 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // A pattern has no picture under it, so it is always made of dots.
     const style = !live && !image ? "dots" : settings.style;
     layer.style.display = settings.enabled ? "" : "none";
-    parent.dataset.engawaReading = settings.reading;
+    parent.dataset.pixelScenesReading = settings.reading;
     fadeOut(layer, settings.edge, settings.fade, settings.edgeInverted);
-    fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--engawa-foot-height)"); page.dataset.edge = settings.readingEdge;
+    fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--pixel-scenes-foot-height)"); page.dataset.edge = settings.readingEdge;
     // BB reuses one pane for chats and New thread, which has no page of messages.
     page.hidden = parent.id === "root-compose-main-panel";
     // With a whole page behind them, the composer and cards can be glass too.
-    parent.toggleAttribute("data-engawa-pane", settings.readingEdge === "none" && ["tinted", "glass", "liquid"].includes(settings.reading));
-    for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--engawa-${name}`, value!);
-    if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--engawa-away"); }
-    ink.style.opacity = `calc(var(--engawa-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;
+    parent.toggleAttribute("data-pixel-scenes-pane", settings.readingEdge === "none" && ["tinted", "glass", "liquid"].includes(settings.reading));
+    for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--pixel-scenes-${name}`, value!);
+    if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--pixel-scenes-away"); }
+    ink.style.opacity = `calc(var(--pixel-scenes-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;
     ink.style.mixBlendMode = image || live ? "normal" : dark ? "screen" : "multiply";
     ink.style.backgroundSize = settings.fit;
     // The settings toggle affects New thread only: show the top half of the
@@ -186,7 +186,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     align();
   }
   update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.engawaReading; delete parent.dataset.engawaPane; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
+  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.pixelScenesReading; delete parent.dataset.pixelScenesPane; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--pixel-scenes-${name}`); } };
 }
 
 interface Styled { frame(): void; dispose(): void }
@@ -266,7 +266,7 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
       gl.uniform4f(gl.getUniformLocation(program,"u_colorHighlight"),1,1,1,1);
     }
   } catch (error) {
-    console.warn("Engawa: Capy shader unavailable", error);
+    console.warn("Pixel Scenes: Capy shader unavailable", error);
     releaseGl(); gl.getExtension("WEBGL_lose_context")?.loseContext(); return null;
   }
   parent.append(canvas);
@@ -350,7 +350,7 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
       useTexture(first, first.displayWidth || 1, first.displayHeight || 1);
     }).catch(error => {
       if (disposed) return;
-      console.warn("Engawa: animated image unavailable", error);
+      console.warn("Pixel Scenes: animated image unavailable", error);
       loadStill(imageUrl);
     });
   } else if (imageUrl) loadStill(imageUrl);

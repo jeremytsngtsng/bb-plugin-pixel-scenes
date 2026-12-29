@@ -24,7 +24,7 @@ export const SCROLLS = ["still", "parallax", "fade", "breeze"] as const;
 export const READINGS = ["solid", "tinted", "glass", "liquid", "clear"] as const;
 export const MOTIONS = ["auto", "full", "saver", "off"] as const;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
-// Stored settings may come from a newer Engawa build (for example after a user
+// Stored settings may come from a newer Pixel Scenes build (for example after a user
 // downgrades, or an older published release reads data written by this one).
 // Unknown keys are stripped instead of rejecting the whole snapshot.
 export const settingsSchema = z.object({
@@ -116,19 +116,19 @@ export const applySchema = z.object({
   saveSlot: z.object({ slot: slotNumberSchema, name: z.string().trim().min(1).max(60) }).strict().optional(),
 }).strict();
 export type ApplyInput = z.infer<typeof applySchema>;
-export const CHANGED = "engawa-changed";
+export const CHANGED = "pixel-scenes-changed";
 export function imageUrl(image: Snapshot["image"]): string | null {
   // The type hint lets the renderer pick the animated path without fetching
   // first; the server ignores it and serves the stored type.
-  return image ? `/api/v1/plugins/engawa/http/image?v=${image.version}${image.mime === "image/gif" ? "&type=gif" : ""}` : null;
+  return image ? `/api/v1/plugins/pixel-scenes/http/image?v=${image.version}${image.mime === "image/gif" ? "&type=gif" : ""}` : null;
 }
 export function isAnimatedImage(url: string | null): boolean {
   return url !== null && (url.startsWith("data:image/gif;") || url.endsWith("&type=gif"));
 }
 // Per-device choice, kept in this browser/app's localStorage so each machine
-// can show a different saved slot (or no Engawa at all) from the same BB server.
+// can show a different saved slot (or no Pixel Scenes at all) from the same BB server.
 export type DeviceChoice = "shared" | "off" | number;
-export const DEVICE_KEY = "engawa.device-background";
+export const DEVICE_KEY = "pixel-scenes.device-background";
 export function readDeviceChoice(): DeviceChoice {
   try {
     const raw = globalThis.localStorage?.getItem(DEVICE_KEY);

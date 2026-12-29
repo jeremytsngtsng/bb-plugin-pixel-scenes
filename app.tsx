@@ -13,11 +13,11 @@ type NewerSlots = {
 };
 export default definePluginApp(app => {
   const slots = app.slots as typeof app.slots & NewerSlots;
-  app.contentScripts.register({ id: "engawa-background", mount: ({ signal }) => mountBackground(signal) });
-  app.contentScripts.register({ id: "engawa-palette", mount: ({ signal }) => mountDevicePalette(signal) });
-  slots.settingsSection({ id: "backgrounds", title: "Engawa", component: BackgroundEditor });
+  app.contentScripts.register({ id: "pixel-scenes-background", mount: ({ signal }) => mountBackground(signal) });
+  app.contentScripts.register({ id: "pixel-scenes-palette", mount: ({ signal }) => mountDevicePalette(signal) });
+  slots.settingsSection({ id: "backgrounds", title: "Pixel Scenes", component: BackgroundEditor });
   slots.homepageSection({ id: "activity-overview", title: "Activity overview", component: ActivityOverview });
-  slots.experimental_tab({ id: "theme", title: "Engawa theme", icon: "Palette", context: { kind: "thread" }, availability: "fixed", layout: "flush", component: BackgroundEditor });
+  slots.experimental_tab({ id: "theme", title: "Pixel Scenes theme", icon: "Palette", context: { kind: "thread" }, availability: "fixed", layout: "flush", component: BackgroundEditor });
   slots.experimental_threadRail({ id: "place", component: PlaceMark });
-  slots.experimental_newThreadPanelAction({ id: "backgrounds", title: "Engawa", icon: "Image", component: BackgroundEditor, layout: "flush" });
+  slots.experimental_newThreadPanelAction({ id: "backgrounds", title: "Pixel Scenes", icon: "Image", component: BackgroundEditor, layout: "flush" });
 });

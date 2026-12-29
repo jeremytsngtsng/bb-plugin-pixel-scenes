@@ -1,7 +1,7 @@
 {
-  "name": "bb-plugin-engawa",
-  "version": "0.6.0",
-  "description": "Living pixel scenery with pets you can poke and toss, personal backgrounds and an optional GitHub activity overview for BB. A fork of Aura.",
+  "name": "bb-plugin-pixel-scenes",
+  "version": "1.0.0",
+  "description": "Living pixel scenes behind your bb chats, with pets you can poke and toss. A fork of Aura.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -9,8 +9,8 @@
     "bbPluginSdk": ">=0.4.21"
   },
   "bb": {
-    "name": "Engawa",
-    "description": "Living pixel scenery with pets you can poke and toss, themes per thread and project, your own images, and an optional activity overview.",
+    "name": "Pixel Scenes",
+    "description": "Put a living pixel world behind your chats: the sky follows your clock, and pets walk around until you pick one up and toss it.",
     "branding": {
       "icon": "./assets/icon.svg"
     },
@@ -18,9 +18,19 @@
     "app": "./app.tsx",
     "skills": []
   },
+  "bbMarketplace": {
+    "category": "themes-and-appearance",
+    "screenshots": [
+      "./screenshots/new-thread.png",
+      "./screenshots/characters.png",
+      "./screenshots/settings.png"
+    ]
+  },
   "files": [
     "dist/",
     "assets/",
+    "screenshots/",
+    "PLUGIN_OVERVIEW.md",
     "lib/",
     "server.ts",
     "app.tsx",
@@ -55,5 +65,19 @@
     "jsdom": "^26.1.0",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"
+  },
+  "keywords": [
+    "bb-plugin",
+    "background",
+    "wallpaper",
+    "pixel-art",
+    "pets",
+    "animated",
+    "ascii",
+    "glass"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jeremytsngtsng/bb-plugin-pixel-scenes.git"
   }
 }

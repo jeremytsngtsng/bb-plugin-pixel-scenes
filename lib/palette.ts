@@ -1,8 +1,8 @@
 // Per-device BB palette. BB keeps one palette for the whole server and writes
 // its CSS into <style id="bb-app-theme">. This device can override that CSS
 // locally: "default" clears it, any custom or plugin palette uses its own CSS.
-export const PALETTE_KEY = "engawa.device-palette";
-export const PALETTE_CHANGE = "engawa-palette-change";
+export const PALETTE_KEY = "pixel-scenes.device-palette";
+export const PALETTE_CHANGE = "pixel-scenes-palette-change";
 const STYLE_ID = "bb-app-theme";
 
 export type PaletteOption = { id: string; name: string };

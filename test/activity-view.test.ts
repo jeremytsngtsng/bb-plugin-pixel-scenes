@@ -27,7 +27,7 @@ test("default-off never requests activity; enabling loads and stale period respo
     activity: input => new Promise<ActivityResult>(resolve => pending.push({ input, resolve })),
   } });
   try {
-    await waitFor(() => assert.ok(slot.container.querySelector('.engawa-activity-slot[hidden]')));
+    await waitFor(() => assert.ok(slot.container.querySelector('.pixel-scenes-activity-slot[hidden]')));
     assert.equal(pending.length, 0);
     enabled = true; await slot.emitRealtime(CHANGED, null);
     await waitFor(() => assert.equal(pending.length, 1));
@@ -43,7 +43,7 @@ test("default-off never requests activity; enabling loads and stale period respo
     assert.ok(slot.getByRole("region", { name: "Dated contribution calendar, scroll horizontally" }));
     assert.equal(slot.getByText("Your open PRs").getAttribute("href"), ready(222).data!.links.pullRequests);
     enabled = false; await slot.emitRealtime(CHANGED, null);
-    assert.ok(slot.container.querySelector('.engawa-activity-slot[hidden]'));
+    assert.ok(slot.container.querySelector('.pixel-scenes-activity-slot[hidden]'));
     assert.equal(slot.queryByText("222"), null);
   } finally { slot.unmount(); }
 });

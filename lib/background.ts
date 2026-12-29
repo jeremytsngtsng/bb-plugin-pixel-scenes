@@ -1,7 +1,7 @@
 import { forPlace, imageUrl, readDeviceChoice, snapshotSchema, type Snapshot } from "./model.ts";
 import { CAPY_CSS, mountCapyEffect, type CapyEffect } from "./capy-effect.ts";
 
-export const LOCAL_CHANGE = "bb:engawa:changed";
+export const LOCAL_CHANGE = "bb:pixel-scenes:changed";
 export const TARGETS = ':is([id="thread-detail-timeline-panel"], [id="root-compose-main-panel"])';
 export const NEW_THREAD_TARGET = '[id="root-compose-main-panel"]';
 export function targetsFor(snapshot: Snapshot): string { return snapshot.settings.newThreadOnly ? NEW_THREAD_TARGET : TARGETS; }
@@ -10,7 +10,7 @@ export function backgroundRules(selector: string): string { return `${selector}{
 // Keep the wallpaper below that chrome band unless the user opts in, so the top
 // bar cannot pick up the background by default.
 export function topbarBackgroundRule(selector: string, show: boolean): string {
-  return `${selector} > .engawa-page, ${selector} .engawa-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
+  return `${selector} > .pixel-scenes-page, ${selector} .pixel-scenes-capy-layer{top:${show ? "0" : "var(--bb-app-chrome-row-height, 48px)"};}`;
 }
 
 // Center only the full New thread compose layout. Auto margins collapse when
@@ -99,20 +99,20 @@ ${NEW_THREAD_TARGET} [data-root-compose-mobile-recents] > ul > li[class~="bg-sur
 
 export const COMPOSE_LAYOUT = `${COMPOSE_CENTER}
 /* A full-height scene runs behind the home sections; keep their text readable. */
-${NEW_THREAD_TARGET}:has(> .engawa-capy-layer > .engawa-capy-ink[data-scene]:not([data-half-wallpaper])) [data-testid="plugin-homepage-sections"] {
+${NEW_THREAD_TARGET}:has(> .pixel-scenes-capy-layer > .pixel-scenes-capy-ink[data-scene]:not([data-half-wallpaper])) [data-testid="plugin-homepage-sections"] {
   padding:16px; border:1px solid color-mix(in oklab,var(--border) 70%,transparent); border-radius:16px;
   background:color-mix(in oklab,var(--background) 92%,transparent);
 }
-${NEW_THREAD_TARGET}[data-engawa-reading]:not([data-engawa-reading="solid"]) [data-testid="plugin-homepage-sections"] {
-  background:color-mix(in oklab,var(--background) max(35%,var(--engawa-surface)),transparent) !important;
-  -webkit-backdrop-filter:blur(var(--engawa-blur)); backdrop-filter:blur(var(--engawa-blur));
+${NEW_THREAD_TARGET}[data-pixel-scenes-reading]:not([data-pixel-scenes-reading="solid"]) [data-testid="plugin-homepage-sections"] {
+  background:color-mix(in oklab,var(--background) max(35%,var(--pixel-scenes-surface)),transparent) !important;
+  -webkit-backdrop-filter:blur(var(--pixel-scenes-blur)); backdrop-filter:blur(var(--pixel-scenes-blur));
 }
 /* No page of messages here, so the composer brings its own blur. It must not become
    a stacking context: its menus would slide under the row below. */
-${NEW_THREAD_TARGET}[data-engawa-pane] [data-promptbox] { background-color:color-mix(in oklab,var(--background) max(45%,var(--engawa-surface)),transparent); }
-${NEW_THREAD_TARGET}[data-engawa-pane] [data-promptbox]::before {
+${NEW_THREAD_TARGET}[data-pixel-scenes-pane] [data-promptbox] { background-color:color-mix(in oklab,var(--background) max(45%,var(--pixel-scenes-surface)),transparent); }
+${NEW_THREAD_TARGET}[data-pixel-scenes-pane] [data-promptbox]::before {
   content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
-  -webkit-backdrop-filter:blur(max(8px,var(--engawa-blur))); backdrop-filter:blur(max(8px,var(--engawa-blur)));
+  -webkit-backdrop-filter:blur(max(8px,var(--pixel-scenes-blur))); backdrop-filter:blur(max(8px,var(--pixel-scenes-blur)));
 }
 @media (min-width:768px) {
   ${NEW_THREAD_TARGET} [data-app-composer-role="primary"] > :last-child {
@@ -134,14 +134,14 @@ ${NEW_THREAD_TARGET}[data-engawa-pane] [data-promptbox]::before {
 }
 ${MOBILE_RECENTS}
 `;
-const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-engawa-reading]:not([data-engawa-reading="solid"])`, PANE = `${SEEN}[data-engawa-pane]`;
+const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-pixel-scenes-reading]:not([data-pixel-scenes-reading="solid"])`, PANE = `${SEEN}[data-pixel-scenes-pane]`;
 // The reading area is the column of messages. It can be a solid page, a tinted
-// or frosted pane, or nothing at all; those are drawn by .engawa-page. The footer always keeps enough frost to
+// or frosted pane, or nothing at all; those are drawn by .pixel-scenes-page. The footer always keeps enough frost to
 // stop messages from showing through it while they scroll past.
 export const READING_SURFACE = `
-${CHAT} { --engawa-foot:var(--background); }
+${CHAT} { --pixel-scenes-foot:var(--background); }
 ${SEEN} {
-  --engawa-foot:color-mix(in oklab,var(--background) var(--engawa-footer),transparent);
+  --pixel-scenes-foot:color-mix(in oklab,var(--background) var(--pixel-scenes-footer),transparent);
 }
 /* BB's quiet grays are made for a plain page. */
 ${SEEN} .thread-scrollbar > div > .mx-auto {
@@ -157,7 +157,7 @@ ${CHAT} .thread-scrollbar > div > .mx-auto {
 ${SEEN} .thread-scrollbar > div > .mx-auto {
   background-color:transparent; box-shadow:none;
 }
-${CHAT}:is([data-engawa-reading="clear"],[data-engawa-reading="liquid"],:has(> .engawa-page:not([data-edge="none"])))[data-engawa-reading]:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
+${CHAT}:is([data-pixel-scenes-reading="clear"],[data-pixel-scenes-reading="liquid"],:has(> .pixel-scenes-page:not([data-edge="none"])))[data-pixel-scenes-reading]:not([data-pixel-scenes-reading="solid"]) .thread-scrollbar > div > .mx-auto {
   text-shadow:0 0 2px var(--background),0 0 3px var(--background),0 0 5px var(--background),0 0 8px var(--background),0 0 12px var(--background),0 0 18px var(--background);
 }
 /* Continue the wallpaper beside the sticky composer instead of covering
@@ -166,12 +166,12 @@ ${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) {
   background-color:transparent;
 }
 ${CHAT} [data-scroll-footer] > .bg-background > .mx-auto {
-  background-color:var(--engawa-foot);
+  background-color:var(--pixel-scenes-foot);
 }
 /* One soft-edged blur under the composer, so messages melt away before they reach it. */
 ${SEEN} [data-scroll-footer] > .bg-background > .mx-auto { position:relative; isolation:isolate; background:none; }
 ${SEEN} [data-scroll-footer] > .bg-background > .mx-auto::before {
-  content:""; position:absolute; inset:-20px 0 0; z-index:-1; pointer-events:none; background:var(--engawa-foot);
+  content:""; position:absolute; inset:-20px 0 0; z-index:-1; pointer-events:none; background:var(--pixel-scenes-foot);
   -webkit-backdrop-filter:blur(18px) brightness(.98); backdrop-filter:blur(18px) brightness(.98);
   -webkit-mask-image:linear-gradient(transparent,#000 32px); mask-image:linear-gradient(transparent,#000 32px);
 }
@@ -185,11 +185,11 @@ ${SEEN} .thread-scrollbar :is([class~="bg-surface-recessed"],[class~="bg-muted/7
 }
 /* On a tinted or glass page the composer, cards and bubbles are panes too. The page
    under them is already blurred, so they only add a tint: no blur on top of a blur. */
-${PANE} { --engawa-foot:color-mix(in oklab,var(--background) 18%,transparent); }
+${PANE} { --pixel-scenes-foot:color-mix(in oklab,var(--background) 18%,transparent); }
 ${PANE} :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"],[class~="bg-muted/70"])) {
   background-color:color-mix(in oklab,var(--foreground) 5%,color-mix(in oklab,var(--background) 45%,transparent));
 }
-${PANE}[data-engawa-reading="liquid"] :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"])) {
+${PANE}[data-pixel-scenes-reading="liquid"] :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"])) {
   box-shadow:inset 0 1px 0 color-mix(in oklab,var(--foreground) 22%,transparent);
 }
 /* BB intentionally lets wide Markdown tables extend beyond the text column.
@@ -204,8 +204,8 @@ ${CHAT} [data-markdown-preview] div:has(> table) {
 export function markPlace(anchor: Element | null, place: { thread?: string; project?: string }): (() => void) | undefined {
   const panel = anchor?.closest<HTMLElement>(TARGETS);
   if (!panel) return;
-  for (const key of ["engawaThread", "engawaProject"] as const) { const id = key === "engawaThread" ? place.thread : place.project; if (id) panel.dataset[key] = id; else delete panel.dataset[key]; }
-  return () => { delete panel.dataset.engawaThread; delete panel.dataset.engawaProject; };
+  for (const key of ["pixelScenesThread", "pixelScenesProject"] as const) { const id = key === "pixelScenesThread" ? place.thread : place.project; if (id) panel.dataset[key] = id; else delete panel.dataset[key]; }
+  return () => { delete panel.dataset.pixelScenesThread; delete panel.dataset.pixelScenesProject; };
 }
 export function notifyChange(snapshot: Snapshot): void {
   window.dispatchEvent(new CustomEvent(LOCAL_CHANGE, { detail: snapshot }));
@@ -213,7 +213,7 @@ export function notifyChange(snapshot: Snapshot): void {
 
 export function mountBackground(signal: AbortSignal): () => void {
   const style = document.createElement("style");
-  style.dataset.engawa = "";
+  style.dataset.pixelScenes = "";
   document.head.append(style);
   let disposed = false;
   let requestId = 0;
@@ -225,7 +225,7 @@ export function mountBackground(signal: AbortSignal): () => void {
     pending = false;
     if (disposed) return;
     const shared = current, device = readDeviceChoice();
-    const at = (element: HTMLElement) => shared?.settings.enabled && element.isConnected && element.matches(targetsFor(shared)) ? forPlace(shared, device, { thread: element.dataset.engawaThread, project: element.dataset.engawaProject }) : null;
+    const at = (element: HTMLElement) => shared?.settings.enabled && element.isConnected && element.matches(targetsFor(shared)) ? forPlace(shared, device, { thread: element.dataset.pixelScenesThread, project: element.dataset.pixelScenesProject }) : null;
     for (const [element, effect] of effects) if (!at(element)?.settings.enabled) { effect.dispose(); effects.delete(element); }
     if (!shared?.settings.enabled) return;
     for (const element of document.querySelectorAll<HTMLElement>(targetsFor(shared))) {
@@ -245,7 +245,7 @@ export function mountBackground(signal: AbortSignal): () => void {
       node instanceof Element && (node.matches(TARGETS) || node.querySelector(TARGETS) !== null)));
     if (relevant && !pending) { pending = true; queueMicrotask(reconcile); }
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["id", "data-engawa-thread", "data-engawa-project"] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["id", "data-pixel-scenes-thread", "data-pixel-scenes-project"] });
   const controller = new AbortController();
   function apply(snapshot: Snapshot): void {
     current = snapshot;
@@ -259,7 +259,7 @@ export function mountBackground(signal: AbortSignal): () => void {
     if (disposed || document.visibilityState === "hidden") return;
     const id = ++requestId;
     try {
-      const response = await fetch("/api/v1/plugins/engawa/rpc/get", {
+      const response = await fetch("/api/v1/plugins/pixel-scenes/rpc/get", {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: "null", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
       });

@@ -66,7 +66,7 @@ export async function openAnimatedImage(url: string, signal: AbortSignal): Promi
   const Decoder = (globalThis as { ImageDecoder?: ImageDecoderConstructor }).ImageDecoder;
   if (!Decoder) return null;
   const response = await fetch(url, { credentials: "same-origin", signal });
-  if (!response.ok) throw new Error(`Engawa: GIF request failed (${response.status})`);
+  if (!response.ok) throw new Error(`Pixel Scenes: GIF request failed (${response.status})`);
   const decoder = new Decoder({ data: await response.arrayBuffer(), type: "image/gif" });
   try {
     await decoder.completed; await decoder.tracks.ready;
