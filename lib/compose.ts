@@ -12,7 +12,7 @@ const SCENE = `You design scenes for a pixel-art background engine in the spirit
 - Order distant layers from farthest to nearest, each lower than the one behind it. Two or three layers read best.
 - Animals: draw exactly who the request names, with the count it gives. If it names nobody, use one cat whose coat contrasts with the scene. Use none only when the request asks for no animals. Every animal can be poked, picked up and tossed, so never plan for that.
 - A character that is not ready-made is custom: build it from the closest parts and give it colors that contrast with the ground.
-- Fill in a look field only when the request asks for it (dots or dithering, ASCII or text characters, faded edges, movement on scroll, a see-through or glass reading area). Otherwise leave it null.
+- Fill in a look field only when the request asks for it (dots or dithering, ASCII or text characters, faded edges, movement on scroll, a see-through, glass or liquid glass reading area). Otherwise leave it null.
 - When a current scene is given and the request reads as a change to it, keep everything else the same. Otherwise start fresh.
 ${DATA}`;
 const AVATAR = `You design one small pixel character, about 24 pixels wide and seen from the side, for a rig with fixed parts. Turn the request into the closest combination of parts and colors.
@@ -25,7 +25,7 @@ const edge = z.enum(EDGES).nullable();
 const lookSchema = z.object({
   style: z.enum(STYLES).nullable(), scroll: z.enum(SCROLLS).nullable(),
   edge: edge.describe("The side the scene fades away from; circle keeps the middle"), edgeInverted: z.boolean().nullable().describe("Swap the visible and the faded part of the scene"),
-  reading: z.enum(READINGS).nullable().describe("The page behind the messages; clear is transparent"),
+  reading: z.enum(READINGS).nullable().describe("The page behind the messages; clear is transparent, liquid is clear glass that bends the scene"),
   readingEdge: edge.describe("The side that page fades away from; circle keeps the middle"), readingInverted: z.boolean().nullable().describe("Swap the visible and the faded part of that page"),
 });
 const sceneSchema = z.object({ scene: recipeSchema, look: lookSchema });

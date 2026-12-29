@@ -103,7 +103,7 @@ ${NEW_THREAD_TARGET}:has(> .engawa-capy-layer > .engawa-capy-ink[data-scene]:not
   padding:16px; border:1px solid color-mix(in oklab,var(--border) 70%,transparent); border-radius:16px;
   background:color-mix(in oklab,var(--background) 92%,transparent);
 }
-${NEW_THREAD_TARGET}:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]) [data-testid="plugin-homepage-sections"] {
+${NEW_THREAD_TARGET}[data-engawa-reading]:not([data-engawa-reading="solid"]) [data-testid="plugin-homepage-sections"] {
   background:color-mix(in oklab,var(--background) max(35%,var(--engawa-surface)),transparent) !important;
   -webkit-backdrop-filter:blur(var(--engawa-blur)); backdrop-filter:blur(var(--engawa-blur));
 }
@@ -150,7 +150,7 @@ ${CHAT} .thread-scrollbar > div > .mx-auto {
 ${SEEN} .thread-scrollbar > div > .mx-auto {
   background-color:transparent; box-shadow:none;
 }
-${CHAT}:is([data-engawa-reading="clear"],:has(> .engawa-page:not([data-edge="none"])))[data-engawa-reading]:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
+${CHAT}:is([data-engawa-reading="clear"],[data-engawa-reading="liquid"],:has(> .engawa-page:not([data-edge="none"])))[data-engawa-reading]:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
   text-shadow:0 0 2px var(--background),0 0 3px var(--background),0 0 5px var(--background),0 0 8px var(--background),0 0 12px var(--background),0 0 18px var(--background);
 }
 /* Continue the wallpaper beside the sticky composer instead of covering

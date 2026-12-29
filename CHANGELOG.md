@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 - 2026-12-29
+
+- Fix Characters showing the plain pixel scene on real graphics cards.
+- Changes reach the page sooner, without waiting for the server.
+- Add **Liquid glass** to the reading area: clear, lit at the rim, and it bends the
+  scene at its edges.
+- Animals are now called **Pets**.
+
 ## 0.5.1 - 2026-12-29
 
 - Transparent now changes only the page behind your messages. Words, code, tables

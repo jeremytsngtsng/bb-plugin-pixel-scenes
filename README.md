@@ -57,7 +57,7 @@ Changes save by themselves. The picture at the top of the editor shows them firs
 - **Show in** picks where a scene applies: everywhere, this project or this chat.
   The chat wins, then its project, then everywhere else.
 - Pick a built-in scene, describe your own, use an image, or go plain. The chips
-  above the prompt fill it in for you. A prompt can also ask for animals, a
+  above the prompt fill it in for you. A prompt can also ask for pets, a
   drawing style, faded edges, a scroll effect or a reading area.
 - The BB server runs its signed-in Claude Code CLI with no tools, so the prompt
   (and the current scene or character, when you change one) is sent to Claude and
@@ -69,24 +69,26 @@ Changes save by themselves. The picture at the top of the editor shows them firs
 - PNG and JPG up to 32 MB are resized to fit the 2 MB stored-image limit. GIFs up
   to 8 MB and 4,096 px per side are stored as they are.
 
-**Animals**
+**Pets**
 - Up to eight at once: cat, dog, puppy, rabbit, hamster, cow, sheep, monkey, robot,
   fox, duck, penguin, panda, pig, frog, capybara and deer, most in several colors.
 - **Add your own** opens a prompt that is already filled in. Your characters are
   built from the same parts as the others, and up to 24 are kept.
-- Click an animal to poke it, or drag it and toss it. Trees, houses, lanterns,
+- Click a pet to poke it, or drag it and toss it. Trees, houses, lanterns,
   clouds, the sun, the moon and the ground answer clicks too. Each answer is
   random. Only bare wallpaper responds, never text or controls. No sounds or scores.
 
 **Style**
 - **Pixels**, **Dots** (Capy's dithering) or **Characters**, for scenes and images.
-  Characters have ready-made sets, or type your own. Animals stay as pixels so you can
-  still see them; **Animals** can give them a character texture instead.
+  Characters have ready-made sets, or type your own. Pets stay as pixels so you can
+  still see them; **Pets** can give them a character texture instead.
 - **Fade the scene out** from any side, all edges or as a circle, or invert it.
   Also pixel size and strength.
 
 **Reading area**
-- What sits behind your messages: a solid page, a tint, frosted glass or nothing.
+- What sits behind your messages: a solid page, a tint, frosted glass, liquid
+  glass or nothing. Liquid glass bends the scene at its edges in Chromium browsers and
+  the desktop app; other browsers show it without the bend.
   The page can fade from any side, all edges or as a circle, or inverted. Only the
   page fades: words, code and tables stay solid.
   The composer always keeps some frost, so messages do not show through it.

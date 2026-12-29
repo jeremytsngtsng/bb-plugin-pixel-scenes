@@ -5,8 +5,9 @@ export const CHARACTER_SETS = { Classic: " .:-=+*#%@", Blocks: " ░▒▓█", 
 export const CELL: Record<BackgroundSettings["quality"], readonly [number, number]> = { performance: [10, 16], balanced: [7, 12], sharp: [5, 9] };
 
 // One character per cell: the darker or lighter the picture, the denser the glyph.
+// Precision must match the vertex shader: GPUs refuse to link the two when it differs.
 export const CHARACTER_SHADER = `#version 300 es
-precision highp float;
+precision mediump float;
 uniform vec2 u_resolution;
 uniform vec2 u_cell;
 uniform sampler2D u_image;

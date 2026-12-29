@@ -15,10 +15,10 @@ import { readImage } from "./upload.ts";
 
 type Settings = BackgroundSettings;
 type Options<T extends string> = readonly (readonly [value: T, label: string, help?: string])[];
-const TABS: Options<"scene" | "animals" | "style" | "reading" | "motion" | "more"> = [["scene", "Scene"], ["animals", "Animals"], ["style", "Style"], ["reading", "Reading area"], ["motion", "Motion"], ["more", "More"]];
+const TABS: Options<"scene" | "animals" | "style" | "reading" | "motion" | "more"> = [["scene", "Scene"], ["animals", "Pets"], ["style", "Style"], ["reading", "Reading area"], ["motion", "Motion"], ["more", "More"]];
 const STYLE: Options<Settings["style"]> = [["plain", "Pixels", "As painted"], ["dots", "Dots", "Fine dithering"], ["characters", "Characters", "Drawn with text"]];
 const EDGE: Options<Settings["edge"]> = [["none", "None"], ["top", "From top"], ["bottom", "From bottom"], ["left", "From left"], ["right", "From right"], ["sides", "Both sides"], ["all", "All edges"], ["circle", "Circle"]];
-const READING: Options<Settings["reading"]> = [["solid", "Solid", "Plain page"], ["tinted", "Tinted", "See-through page"], ["glass", "Glass", "Frosted page"], ["clear", "Transparent", "No page"]];
+const READING: Options<Settings["reading"]> = [["solid", "Solid", "Plain page"], ["tinted", "Tinted", "See-through page"], ["glass", "Glass", "Frosted page"], ["liquid", "Liquid glass", "Bends the scene"], ["clear", "Transparent", "No page"]];
 const SCROLL: Options<Settings["scroll"]> = [["still", "Still", "Stays put"], ["parallax", "Look up", "Older messages reveal more sky"], ["fade", "Fade away", "Dims as you read back"], ["breeze", "Breeze", "Scrolling stirs the plants"]];
 const SIZE: Options<Settings["quality"]> = [["sharp", "Fine"], ["balanced", "Medium"], ["performance", "Coarse"]];
 const DITHER: Options<Settings["dither"]> = [["random", "Grain"], ["2x2", "2×2"], ["4x4", "4×4"], ["8x8", "8×8"]];
@@ -82,7 +82,7 @@ function Preview({ settings, image }: { settings: Settings; image: string | null
   const anchor = useRef<HTMLSpanElement>(null), effect = useRef<CapyEffect | null>(null);
   useEffect(() => { const mounted = mountCapyEffect(anchor.current!.parentElement!, settings, image); effect.current = mounted; return () => { mounted.dispose(); effect.current = null; }; }, []);
   useEffect(() => { effect.current?.update(settings, image); }, [settings, image]);
-  return <div className="engawa-preview"><span ref={anchor} hidden /><div className="engawa-preview-page"><b>Your messages</b><p>This is how words sit on your scene. Poke an animal, or pick it up and toss it.</p></div></div>;
+  return <div className="engawa-preview"><span ref={anchor} hidden /><div className="engawa-preview-page"><b>Your messages</b><p>This is how words sit on your scene. Poke a pet, or pick it up and toss it.</p></div></div>;
 }
 /** A prompt box with ready-made ideas. An idea fills the box; it never submits by itself. */
 function PromptBox({ label, help, ideas, start = "", action, working, busy, onSubmit, children }: { label: string; help: string; ideas: readonly (readonly [string, string])[]; start?: string; action: string; working: string; busy: boolean; onSubmit: (prompt: string) => Promise<boolean>; children?: ReactNode }) {
@@ -105,9 +105,9 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
   const [device, setDevice] = useState<DeviceChoice>(readDeviceChoice), [palette, setPalette] = useState(() => readDevicePalette() ?? ""), [palettes, setPalettes] = useState<PaletteOption[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [status, setStatus] = useState("");
   const [creating, setCreating] = useState<{ id: number | null; look: Avatar | null; start: string } | null>(null), [naming, setNaming] = useState<string | null>(null), [slot, setSlot] = useState(1), [resetting, setResetting] = useState(false);
-  const file = useRef<HTMLInputElement>(null), pending = useRef<{ settings: Settings; timer: number } | null>(null), latest = useRef<Settings>(defaults), requests = useRef(0);
+  const file = useRef<HTMLInputElement>(null), pending = useRef<{ settings: Settings; timer: number } | null>(null), latest = useRef<Settings>(defaults), shownNow = useRef<Snapshot | null>(null), requests = useRef(0);
 
-  const accept = useCallback((value: Snapshot) => { setSnapshot(value); if (!pending.current) { latest.current = value.settings; setSettings(value.settings); } }, []);
+  const accept = useCallback((value: Snapshot) => { shownNow.current = value; setSnapshot(value); if (!pending.current) { latest.current = value.settings; setSettings(value.settings); } }, []);
   const refresh = useCallback(() => { const request = ++requests.current; void rpc.call("get", null).then(value => { if (request === requests.current) accept(value); }).catch(cause => setError(message(cause))); }, [rpc, accept]);
   useRealtime(CHANGED, refresh);
   useEffect(() => {
@@ -127,13 +127,14 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
   const flush = useCallback(async () => {
     const waiting = pending.current; if (!waiting) return true;
     clearTimeout(waiting.timer); pending.current = null;
+    if (shownNow.current) notifyChange({ ...shownNow.current, settings: waiting.settings }); // The page need not wait for the server.
     return run(() => rpc.call("apply", { settings: waiting.settings, image: { action: "keep" } }));
   }, [rpc, run]);
   useEffect(() => () => { void flush(); }, [flush]);
-  /** Changes show at once and save themselves a moment later. */
+  /** Changes show in the preview at once, then on the page, then save themselves. */
   function change(patch: Partial<Settings>) {
     const next = { ...latest.current, ...patch }; latest.current = next; setSettings(next); setStatus("Saving…");
-    clearTimeout(pending.current?.timer); pending.current = { settings: next, timer: window.setTimeout(() => void flush(), 300) };
+    clearTimeout(pending.current?.timer); pending.current = { settings: next, timer: window.setTimeout(() => void flush(), 150) };
   }
   async function guarded(work: () => Promise<boolean>): Promise<boolean> { if (busy) return false; setBusy(true); await flush(); try { return await work(); } catch (cause) { setError(message(cause)); return false; } finally { setBusy(false); } }
 
@@ -192,7 +193,7 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
     {everywhere && <>
       <PromptBox label={settings.scene === "custom" ? "Change this scene, or describe a new one" : "Paint a scene from words"} help="Sent to Claude through your BB server." ideas={settings.scene === "custom" ? [...CHANGE_IDEAS, ...SCENE_IDEAS.slice(0, 3)] : SCENE_IDEAS} action="Paint" working="Painting…" busy={busy || !snapshot} onSubmit={paint} />
       <section aria-label="Saved looks"><h3>Saved looks</h3>
-        <p className="engawa-note">A look keeps the scene, animals, style and reading area together.</p>
+        <p className="engawa-note">A look keeps the scene, pets, style and reading area together.</p>
         <div className="engawa-tiles">
           {snapshot?.slots.map(saved => tile(`slot:${saved.slot}`, saved.name, snapshot.activeSlot === saved.slot, () => void guarded(() => run(() => rpc.call("activateSlot", { slot: saved.slot }), `Using ${saved.name}`)), <Thumb settings={saved.settings} image={imageUrl(saved.image)} />, () => void guarded(() => run(() => rpc.call("deleteSlot", { slot: saved.slot }), `${saved.name} deleted`))))}
           {naming === null && tile("save", "Save this look", false, startNaming, <span className="engawa-sign" aria-hidden="true">+</span>)}
@@ -210,7 +211,7 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
   const idea = AVATAR_IDEAS[(snapshot?.avatars?.length ?? 0) % AVATAR_IDEAS.length]!;
   const animalsTab = <>
     <div className="engawa-row"><h3>In your scene</h3><small>{total} of {MAX_COMPANIONS}</small>{settings.animals && live && <button type="button" onClick={() => change({ animals: null })}>Use this scene's own</button>}</div>
-    {!live && <p className="engawa-note">Animals live in scenes. Pick a scene to see them.</p>}
+    {!live && <p className="engawa-note">Pets live in scenes. Pick a scene to see them.</p>}
     <ul className="engawa-cast">{animals.map((entry, i) => { const look = lookOf(entry), set = (next: Partial<Companion>) => setAnimals(animals.map((other, at) => at === i ? { ...other, ...next } : other)), coats = entry.kind === "custom" ? [] : coatsOf(entry.kind); return <li key={`${entry.kind} ${i}`}>
       <Portrait look={look} /><span className="engawa-name">{look.name}</span>
       {coats.length > 1 && <select aria-label={`${look.name} color`} value={coats.includes(entry.coat) ? entry.coat : coats[0]} onChange={event => set({ coat: event.target.value })}>{coats.map(coat => <option key={coat} value={coat}>{coat[0]!.toUpperCase() + coat.slice(1)}</option>)}</select>}
@@ -232,7 +233,7 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
       <Pick label="Characters" value={preset} options={[...Object.keys(CHARACTER_SETS), "Own"].map(name => [name, name] as const)} onChange={name => change({ characters: name === "Own" ? "engawa" : CHARACTER_SETS[name as keyof typeof CHARACTER_SETS] })} />
       {preset === "Own" && <label className="engawa-select">Your characters<input value={settings.characters} maxLength={40} spellCheck={false} onChange={event => change({ characters: event.target.value })} /><small>Any letters or signs. They are sorted from light to heavy for you.</small></label>}
       <Pick label="Character color" value={settings.characterColor} options={[["picture", "From the scene"], ["text", "One color"]]} onChange={characterColor => change({ characterColor })} />
-      <Pick label="Animals" value={settings.characterAnimals} options={[["pixels", "Pixels"], ["characters", "Characters"]]} onChange={characterAnimals => change({ characterAnimals })} />
+      <Pick label="Pets" value={settings.characterAnimals} options={[["pixels", "Pixels"], ["characters", "Characters"]]} onChange={characterAnimals => change({ characterAnimals })} />
       <Slide label="Scene behind the characters" value={settings.backdrop} onChange={backdrop => change({ backdrop })} />
     </>}
     <Pick label={style === "characters" ? "Character size" : style === "dots" ? "Dot size" : "Pixel size"} value={settings.quality} options={SIZE} onChange={quality => change({ quality })} />
@@ -244,13 +245,14 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
   </>;
   const readingTab = <>
     <Pick label="Behind your messages" cards value={settings.reading} options={READING} onChange={reading => change({ reading })}>{value => <span className="engawa-sample engawa-page-sample" data-sample={value} aria-hidden="true"><i /></span>}</Pick>
-    {(settings.reading === "tinted" || settings.reading === "glass") && <Slide label="Page strength" value={settings.readingOpacity} onChange={readingOpacity => change({ readingOpacity })} />}
+    {settings.reading !== "solid" && settings.reading !== "clear" && <Slide label="Page strength" value={settings.readingOpacity} onChange={readingOpacity => change({ readingOpacity })} />}
     {settings.reading === "glass" && <Slide label="Blur" max={40} unit="px" value={settings.readingBlur} onChange={readingBlur => change({ readingBlur })} />}
+    {settings.reading === "liquid" && <Slide label="Frost" value={settings.readingBlur / 40} onChange={frost => change({ readingBlur: frost * 40 })} />}
     {settings.reading !== "solid" && <Fade label={settings.reading === "clear" ? "Where it is transparent" : "Fade the page out"} none={settings.reading === "clear" ? "Everywhere" : "None"} edge={settings.readingEdge} inverted={settings.readingInverted} fade={settings.readingFade} onChange={({ edge: readingEdge = settings.readingEdge, inverted: readingInverted = settings.readingInverted, fade: readingFade = settings.readingFade }) => change({ readingEdge, readingInverted, readingFade })} />}
     {settings.reading !== "solid" && <p className="engawa-note">Only the page changes. Words, code and tables stay solid.</p>}
   </>;
   const motionTab = <>
-    <Switch label="Animals and things react" help="Click, drag and toss them. Each answer is random." checked={settings.interactive} onChange={interactive => change({ interactive })} />
+    <Switch label="Pets and things react" help="Click, drag and toss them. Each answer is random." checked={settings.interactive} onChange={interactive => change({ interactive })} />
     <Pick label="When you scroll a chat" cards value={settings.scroll} options={SCROLL} onChange={scroll => change({ scroll })} />
     {style === "dots" && (live || own) && <Choose label="Dot movement" value={settings.photoMotion} options={SHIMMER} onChange={photoMotion => change({ photoMotion })} />}
     {!live && (!own || style === "dots" || isAnimatedImage(own)) && <Pick label="Frames per second" value={String(settings.fps) as "15" | "30" | "60"} options={[["15", "15"], ["30", "30"], ["60", "60"]]} onChange={fps => change({ fps: Number(fps) as Settings["fps"] })} />}

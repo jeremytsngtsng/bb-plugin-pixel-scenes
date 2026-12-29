@@ -20,11 +20,19 @@ export const CAPY_CSS = `
 .dark .engawa-capy-fade { background:linear-gradient(to bottom,rgba(0,0,0,0) 12%,rgba(0,0,0,.3) 34%,rgba(0,0,0,.68) 52%,rgba(0,0,0,.92) 70%,#000 88%); }
 /* The page behind the messages. It is a layer of its own, so fading it never touches the words. */
 .engawa-page { display:none; position:absolute; inset:0 auto 0 calc(50% - min(380px,50%)); z-index:-1; width:min(760px,100%); pointer-events:none; box-shadow:0 0 0 1px var(--border); background:color-mix(in oklab,var(--background) var(--engawa-surface),transparent); }
-:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]:has(> .engawa-page:not([data-edge="none"]))) > .engawa-page:not([hidden]) { display:block; }
+:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="liquid"],[data-engawa-reading="clear"]:has(> .engawa-page:not([data-edge="none"]))) > .engawa-page:not([hidden]) { display:block; }
 /* The brightness trim keeps software renderers from overflowing white under a mask. */
 [data-engawa-reading="glass"] > .engawa-page { -webkit-backdrop-filter:blur(var(--engawa-blur)) brightness(.98); backdrop-filter:blur(var(--engawa-blur)) brightness(.98); }
 [data-engawa-reading="clear"] > .engawa-page { background:var(--background); }
 .engawa-page:not([data-edge="none"]) { box-shadow:none; }
+/* Clear glass with a lit rim. Where the browser can, --engawa-lens also bends the scene at its edges. */
+[data-engawa-reading="liquid"] > .engawa-page {
+  --engawa-shine:#fff; border-radius:28px 28px 0 0;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--engawa-shine) 22%,transparent),transparent 28% 72%,color-mix(in srgb,var(--engawa-shine) 14%,transparent)),color-mix(in oklab,var(--background) calc(var(--engawa-surface) * .5),transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--engawa-shine) 45%,transparent),inset 1.5px 1.5px 1px color-mix(in srgb,var(--engawa-shine) 75%,transparent),inset 0 0 22px color-mix(in srgb,var(--engawa-shine) 35%,transparent),0 0 36px #0003;
+  -webkit-backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--engawa-blur) * .3)) var(--engawa-lens,) saturate(1.4) brightness(.98);
+}
+.dark [data-engawa-reading="liquid"] > .engawa-page { --engawa-shine:#ffffff70; }
 .engawa-capy-ink[data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
   mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
@@ -89,6 +97,12 @@ export function edgeMask(edge: BackgroundSettings["edge"], fade: number, inverte
   const both = (axis: string, to = "0px") => `linear-gradient(to ${axis}, ${out}, ${full} ${soft / 2}%, ${full} calc(${100 - soft / 2}% - ${to}), ${out} calc(100% - ${to}))`;
   return { top: end("bottom"), bottom: end("top", start), left: end("right"), right: end("left"), sides: both("right"), all: `${both("right")}, ${both("bottom", start)}`, circle: `radial-gradient(farthest-side at 50% calc(50% - ${foot} / 2), ${full} ${100 - soft}%, ${out})` }[edge];
 }
+let lenses = 0;
+/** Red and green say how far each spot looks sideways and down: strongest at the rim, nothing in the middle. The bottom edge sits behind the composer. */
+function lensFilter(id: string, w: number, h: number): string {
+  const rim = Math.min(34, w / 9), map = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><linearGradient id="x"><stop stop-color="#000"/><stop offset="1" stop-color="#f00"/></linearGradient><linearGradient id="y" x2="0" y2="1"><stop stop-color="#000"/><stop offset="1" stop-color="#0f0"/></linearGradient><rect width="100%" height="100%"/><rect width="100%" height="100%" fill="url(#x)"/><rect width="100%" height="100%" fill="url(#y)" style="mix-blend-mode:screen"/><rect x="${rim}" y="${rim}" width="${w - rim * 2}" height="${h}" rx="${rim}" fill="#808000" style="filter:blur(${rim / 2.5}px)"/></svg>`;
+  return `<svg width="0" height="0"><filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="data:image/svg+xml,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${-rim * 3}" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;
+}
 function fadeOut(element: HTMLElement, ...shape: Parameters<typeof edgeMask>): void { element.style.maskImage = edgeMask(...shape); element.style.maskComposite = shape[2] ? "add" : "intersect"; }
 
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
@@ -104,6 +118,15 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     const column = parent.querySelector(".thread-scrollbar > div > .mx-auto")?.getBoundingClientRect(), foot = parent.querySelector<HTMLElement>("[data-scroll-footer]");
     if (column?.width) { page.style.left = `${column.left - parent.getBoundingClientRect().left}px`; page.style.width = `${column.width}px`; }
     page.style.setProperty("--engawa-foot-height", `${foot?.offsetHeight ?? 0}px`);
+    bend();
+  }
+  // Only Chromium runs an SVG filter on what lies behind an element; others show the glass without the bend.
+  const lens = /Chrome\//.test(navigator.userAgent) ? document.createElement("div") : null, lensId = `engawa-lens-${++lenses}`;
+  if (lens) { lens.style.position = "absolute"; layer.append(lens); page.style.setProperty("--engawa-lens", `url(#${lensId})`); }
+  function bend(): void {
+    const { offsetWidth: w, offsetHeight: h } = page;
+    if (!lens || settings.reading !== "liquid" || !w || !h || lens.dataset.size === `${w} ${h}`) return;
+    lens.dataset.size = `${w} ${h}`; lens.innerHTML = lensFilter(lensId, w, h);
   }
   const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align); sizes?.observe(parent);
   let settings = initial;
@@ -137,11 +160,11 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // A pattern has no picture under it, so it is always made of dots.
     const style = !live && !image ? "dots" : settings.style;
     layer.style.display = settings.enabled ? "" : "none";
+    parent.dataset.engawaReading = settings.reading;
     fadeOut(layer, settings.edge, settings.fade, settings.edgeInverted);
     fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--engawa-foot-height)"); page.dataset.edge = settings.readingEdge; align();
     // BB reuses one pane for chats and New thread, which has no page of messages.
     page.hidden = parent.id === "root-compose-main-panel";
-    parent.dataset.engawaReading = settings.reading;
     for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--engawa-${name}`, value!);
     if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--engawa-away"); }
     ink.style.opacity = `calc(var(--engawa-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;

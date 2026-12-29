@@ -21,7 +21,7 @@ export type Theme = z.infer<typeof themeSchema>;
 export const STYLES = ["plain", "dots", "characters"] as const;
 export const EDGES = ["none", "top", "bottom", "left", "right", "sides", "all", "circle"] as const;
 export const SCROLLS = ["still", "parallax", "fade", "breeze"] as const;
-export const READINGS = ["solid", "tinted", "glass", "clear"] as const;
+export const READINGS = ["solid", "tinted", "glass", "liquid", "clear"] as const;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
 // Stored settings may come from a newer Engawa build (for example after a user
 // downgrades, or an older published release reads data written by this one).
