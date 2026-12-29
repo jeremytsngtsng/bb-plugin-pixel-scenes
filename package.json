@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-engawa",
-  "version": "0.4.0",
-  "description": "Living pixel scenery with a strolling cat, personal backgrounds and an optional GitHub activity overview for BB. A fork of Aura.",
+  "version": "0.5.0",
+  "description": "Living pixel scenery with animals you can poke and toss, personal backgrounds and an optional GitHub activity overview for BB. A fork of Aura.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "bb": {
     "name": "Engawa",
-    "description": "Living pixel scenery with a strolling cat, themes per thread and project, your own images, and an optional activity overview.",
+    "description": "Living pixel scenery with animals you can poke and toss, themes per thread and project, your own images, and an optional activity overview.",
     "branding": {
       "icon": "./assets/icon.svg"
     },

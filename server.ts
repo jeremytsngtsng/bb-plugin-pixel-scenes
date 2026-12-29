@@ -1,20 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { CHANGED, defaults, SCENES, settingsSchema, setThemeSchema, snapshotSchema, applySchema, slotNumberSchema, themeSchema, type SetTheme, type Snapshot, type ApplyInput } from "./lib/model.ts";
+import { avatarSchema, type Avatar } from "./lib/avatars.ts";
+import { appWide, CHANGED, defaults, MAX_AVATARS, SCENES, settingsSchema, setThemeSchema, snapshotSchema, applySchema, slotNumberSchema, themeSchema, type SetTheme, type Snapshot, type ApplyInput } from "./lib/model.ts";
 import { decodeImage } from "./lib/image.ts";
-import { composeRecipe } from "./lib/compose.ts";
+import { composeAvatar, composeScene } from "./lib/compose.ts";
 import { MAX_PROMPT, recipeSchema, RECIPE_CHARS } from "./lib/recipe.ts";
 import { activityInputSchema, activityResultSchema } from "./lib/activity.ts";
 import { createActivityService } from "./lib/github.ts";
 
+const promptSchema = z.string().trim().min(1).max(MAX_PROMPT), avatarId = z.number().int().positive();
 export const rpcContract = defineRpcContract({
   get: { input: z.null(), output: snapshotSchema },
   apply: { input: applySchema, output: snapshotSchema },
   setDimmer: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   setActivityOverview: { input: z.object({ enabled: z.boolean() }).strict(), output: snapshotSchema },
   activity: { input: activityInputSchema, output: activityResultSchema },
-  compose: { input: z.object({ prompt: z.string().trim().min(1).max(MAX_PROMPT), recipe: z.string().max(RECIPE_CHARS) }).strict(), output: z.object({ recipe: z.string().max(RECIPE_CHARS), name: z.string() }) },
+  compose: { input: z.object({ prompt: promptSchema, recipe: z.string().max(RECIPE_CHARS) }).strict(), output: z.object({ recipe: z.string().max(RECIPE_CHARS), name: z.string(), look: settingsSchema.pick({ style: true, edge: true, scroll: true, reading: true }).partial() }) },
+  composeAvatar: { input: z.object({ prompt: promptSchema, look: avatarSchema.nullable() }).strict(), output: avatarSchema },
+  saveAvatar: { input: z.object({ id: avatarId.nullable(), look: avatarSchema }).strict(), output: snapshotSchema },
+  deleteAvatar: { input: z.object({ id: avatarId }).strict(), output: snapshotSchema },
   activateSlot: { input: z.object({ slot: slotNumberSchema }).strict(), output: snapshotSchema },
   deleteSlot: { input: z.object({ slot: slotNumberSchema }).strict(), output: snapshotSchema },
   setTheme: { input: setThemeSchema, output: snapshotSchema },
@@ -29,6 +34,7 @@ export default function engawa(bb: BbPluginApi): void {
     "ALTER TABLE background ADD COLUMN active_slot INTEGER",
     "CREATE TABLE engawa_slots (slot INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 6), name TEXT NOT NULL, settings TEXT NOT NULL, image_info TEXT, image_bytes BLOB)",
     "CREATE TABLE engawa_themes (scope TEXT NOT NULL CHECK (scope IN ('thread', 'project')), id TEXT NOT NULL, theme TEXT NOT NULL, PRIMARY KEY (scope, id))",
+    "CREATE TABLE engawa_avatars (id INTEGER PRIMARY KEY, look TEXT NOT NULL)",
   ]);
   db.prepare("INSERT OR IGNORE INTO background (id, settings) VALUES (1, ?)").run(JSON.stringify(defaults));
   function read(): Snapshot {
@@ -39,7 +45,8 @@ export default function engawa(bb: BbPluginApi): void {
     const chosen = db.prepare("SELECT scope, id, theme FROM engawa_themes").all() as { scope: "thread" | "project"; id: string; theme: string }[];
     // A theme from a newer Engawa build is skipped, not fatal.
     for (const { scope, id, theme } of chosen) { const known = themeSchema.safeParse(theme); if (known.success) themes[scope][id] = known.data; }
-    return snapshotSchema.parse({ ...(chosen.length ? { themes } : {}), settings: JSON.parse(row.settings), image: row.image_info ? JSON.parse(row.image_info) : null, slots, activeSlot: row.active_slot });
+    const avatars = (db.prepare("SELECT id, look FROM engawa_avatars ORDER BY id").all() as { id: number; look: string }[]).map(({ id, look }) => ({ id, look: JSON.parse(look) }));
+    return snapshotSchema.parse({ ...(chosen.length ? { themes } : {}), ...(avatars.length ? { avatars } : {}), settings: JSON.parse(row.settings), image: row.image_info ? JSON.parse(row.image_info) : null, slots, activeSlot: row.active_slot });
   }
   function changed(): Snapshot { const value = read(); bb.realtime.publish(CHANGED, null); return value; }
   function apply(input: ApplyInput): Snapshot {
@@ -56,7 +63,7 @@ export default function engawa(bb: BbPluginApi): void {
         info = JSON.stringify({ version: randomBytes(12).toString("hex"), name: value.image.name, mime: decoded.mime, bytes: bytes.length });
       }
       const settings = JSON.stringify(value.settings);
-      const appearance = ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, ...rest }: Snapshot["settings"]) => JSON.stringify(rest);
+      const appearance = (from: Snapshot["settings"]) => JSON.stringify({ ...from, ...appWide(defaults) });
       const sameAppearance = value.image.action === "keep" && appearance(settingsSchema.parse(JSON.parse(previous.settings))) === appearance(value.settings);
       const activeSlot = value.saveSlot?.slot ?? (sameAppearance ? previous.active_slot : null);
       db.prepare("UPDATE background SET settings = ?, image_info = ?, image_bytes = ?, active_slot = ? WHERE id = 1")
@@ -70,8 +77,7 @@ export default function engawa(bb: BbPluginApi): void {
     db.transaction(() => {
       const saved = db.prepare("SELECT settings, image_info, image_bytes FROM engawa_slots WHERE slot = ?").get(slot) as Stored | undefined;
       if (!saved) throw new Error(`Slot ${slot} is empty.`);
-      const current = read().settings;
-      const settings = settingsSchema.parse({ ...JSON.parse(saved.settings), enabled: current.enabled, newThreadOnly: current.newThreadOnly, dimmerEnabled: current.dimmerEnabled, topbarBackground: current.topbarBackground, activityOverview: current.activityOverview });
+      const settings = settingsSchema.parse({ ...JSON.parse(saved.settings), ...appWide(read().settings) });
       db.prepare("UPDATE background SET settings = ?, image_info = ?, image_bytes = ?, active_slot = ? WHERE id = 1")
         .run(JSON.stringify(settings), saved.image_info, saved.image_bytes, slot);
     })();
@@ -93,21 +99,29 @@ export default function engawa(bb: BbPluginApi): void {
     return changed();
   }
   function reset(): Snapshot {
-    const current = read().settings;
-    return apply({ settings: { ...defaults, enabled: current.enabled, newThreadOnly: current.newThreadOnly, dimmerEnabled: current.dimmerEnabled, topbarBackground: current.topbarBackground, activityOverview: current.activityOverview }, image: { action: "remove" } });
+    return apply({ settings: { ...defaults, ...appWide(read().settings) }, image: { action: "remove" } });
   }
   const lifetime = new AbortController();
   bb.onDispose(() => lifetime.abort());
   let composing = false;
-  async function compose(input: { prompt: string; recipe: string }) {
-    if (composing) throw new Error("Engawa is already painting a scene. Try again in a moment.");
+  async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+    if (composing) throw new Error("Engawa is already drawing something. Try again in a moment.");
     composing = true;
-    try {
-      const recipe = await composeRecipe(input.prompt, input.recipe ? recipeSchema.parse(JSON.parse(input.recipe)) : null, lifetime.signal);
-      return { recipe: JSON.stringify(recipe), name: recipe.name };
-    } finally { composing = false; }
+    try { return await work(); } finally { composing = false; }
   }
-  bb.rpc.register(rpcContract, { compose, get: read, apply, setDimmer: ({ enabled }) => {
+  const compose = (input: { prompt: string; recipe: string }) => oneAtATime(async () => {
+    const { scene, look } = await composeScene(input.prompt, input.recipe ? recipeSchema.parse(JSON.parse(input.recipe)) : null, lifetime.signal);
+    return { recipe: JSON.stringify(scene), name: scene.name, look: Object.fromEntries(Object.entries(look).filter(([, value]) => value !== null)) };
+  });
+  function saveAvatar({ id, look }: { id: number | null; look: Avatar }): Snapshot {
+    const text = JSON.stringify(look);
+    if (id !== null) db.prepare("UPDATE engawa_avatars SET look = ? WHERE id = ?").run(text, id);
+    else if ((read().avatars?.length ?? 0) >= MAX_AVATARS) throw new Error(`You have ${MAX_AVATARS} characters. Delete one first.`);
+    else db.prepare("INSERT INTO engawa_avatars (look) VALUES (?)").run(text);
+    return changed();
+  }
+  function deleteAvatar({ id }: { id: number }): Snapshot { db.prepare("DELETE FROM engawa_avatars WHERE id = ?").run(id); return changed(); }
+  bb.rpc.register(rpcContract, { compose, composeAvatar: ({ prompt, look }) => oneAtATime(() => composeAvatar(prompt, look, lifetime.signal)), saveAvatar, deleteAvatar, get: read, apply, setDimmer: ({ enabled }) => {
     const current = read().settings;
     return apply({ settings: { ...current, dimmerEnabled: enabled, fade: enabled && current.fade === 0 ? 1 : current.fade }, image: { action: "keep" } });
   }, setActivityOverview: ({ enabled }) => apply({ settings: { ...read().settings, activityOverview: enabled }, image: { action: "keep" } }),

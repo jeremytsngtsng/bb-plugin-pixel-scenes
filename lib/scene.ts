@@ -1,4 +1,5 @@
-import { callCat, newCat, paintCat, petCat, stepCat, type Cat, type Stop } from "./cat.ts";
+import { airborne, callAnimal, fallAnimal, newAnimal, paintAnimal, pick, pokeAnimal, stepAnimal, type Animal, type Range, type Reaction } from "./animal.ts";
+import { castOf, type Avatar } from "./avatars.ts";
 import { BUILT_IN, parseRecipe, type Recipe } from "./recipe.ts";
 import type { BackgroundSettings } from "./model.ts";
 import { css, dot, hex, lightAt, mix, noise, puffs, ramp, sheet, type Ctx, type Light, type Rgb } from "./paint.ts";
@@ -6,13 +7,17 @@ import { css, dot, hex, lightAt, mix, noise, puffs, ramp, sheet, type Ctx, type 
 // CSS pixels per scene pixel.
 const PIXEL: Record<BackgroundSettings["quality"], number> = { performance: 5, balanced: 4, sharp: 3 };
 const FRAME_MS = 125;
+// A held or falling animal moves smoothly; everything else keeps the slow pixel-film pace.
+const FAST_MS = 32;
 const MINUTE_MS = 60_000;
-// BB's centered reading column. The cat rests in the margins beside it.
+// BB's centered reading column. Animals rest in the margins beside it.
 const COLUMN = 760;
 const WHITE: Rgb = [255, 255, 255];
 
-type Frame = Readonly<{ w: number; h: number; stops: readonly Stop[] }>;
-type Painted = Readonly<{ minute: number; light: Light; back: HTMLCanvasElement; land: HTMLCanvasElement; clouds: readonly Cloud[]; plants: readonly Plant[]; disc: readonly [number, number] }>;
+type Frame = Readonly<{ w: number; h: number }>;
+type Painted = Readonly<{ minute: number; light: Light; back: HTMLCanvasElement; far: HTMLCanvasElement; land: HTMLCanvasElement; spots: readonly Spot[]; clouds: readonly Cloud[]; plants: readonly Plant[]; disc: readonly [number, number] }>;
+/** Where a prop stands, so a click can find it. */
+type Spot = Readonly<{ kind: Recipe["props"][number]["kind"]; color: string; x: number; top: number; bottom: number; half: number }>;
 type Cloud = Readonly<{ art: HTMLCanvasElement; x: number; y: number; speed: number }>;
 type Plant = Readonly<{ x: number; top: number; bottom: number; head: HTMLCanvasElement | null; stem: string; phase: number }>;
 
@@ -94,7 +99,7 @@ function pine(ctx: Ctx, x: number, ground: number, size: number, color: string, 
   for (let row = 0; row < size; row++) { const half = Math.floor(row * .36) - (row % 4 === 3 ? 1 : 0); if (half < 0) continue; dot(ctx, color, x - half, ground - size + row, half * 2 + 1); if (half > 0) dot(ctx, shade, x + 1, ground - size + row, half); }
 }
 
-/** The hill line the cat walks on: a shallow valley, lowest in the middle. */
+/** The hill line the animals walk on: a shallow valley, lowest in the middle. */
 function hill({ w, h }: Frame, x: number): number { return Math.round(h * (.79 - .16 * Math.min(1.1, Math.abs(x / w * 2 - 1)) ** 1.5) + Math.sin(x / 19) * 1.2); }
 
 function paintHill(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): void {
@@ -109,12 +114,14 @@ function paintHill(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): void {
   }
 }
 
-function paintProps(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): void {
-  const { w, h } = frame, lit = (value: string) => css(light.lit(hex(value))), warm = css(mix(light.lit(hex("#cfe0ea")), hex("#ffd27a"), 1 - light.day));
+function paintProps(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): Spot[] {
+  const spots: Spot[] = [], { w, h } = frame, lit = (value: string) => css(light.lit(hex(value))), warm = css(mix(light.lit(hex("#cfe0ea")), hex("#ffd27a"), 1 - light.day));
   const poles: (readonly [number, number])[] = [];
   for (const [i, prop] of [...recipe.props].sort((a, b) => a.size - b.size).entries()) {
     const s = Math.round(h * (.14 + prop.size * .36));
     const x = Math.round(prop.x * w), ground = hill(frame, x) + 3, base = light.lit(hex(prop.color)), color = css(base), shade = css(mix(base, light.lit([40, 30, 70]), .35)), light2 = css(mix(base, light.lit(WHITE), .3));
+    const wide = { tree: .45, pine: .3, bamboo: .3, torii: .5, house: .5, pole: .15, lantern: .2 }[prop.kind], tall = { tree: 1, pine: 1, bamboo: 1, torii: 1, house: .8, pole: 1.25, lantern: .85 }[prop.kind];
+    spots.push({ kind: prop.kind, color: prop.color, x, top: ground - s * tall, bottom: ground, half: Math.max(5, s * wide) });
     if (prop.kind === "tree") {
       const trunk = lit("#7a5642"), tw = Math.max(2, Math.round(s * .07)); dot(ctx, trunk, x - tw / 2, ground - s * .55, tw, s * .6); dot(ctx, lit("#5b3f35"), x + tw / 2 - 1, ground - s * .55, 1, s * .6);
       ctx.drawImage(puffs(s * .95, s * .66, i * 9 + 2, [light2, color, shade], false), Math.round(x - s * .475), Math.round(ground - s));
@@ -144,6 +151,7 @@ function paintProps(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): void 
     for (let px = Math.max(0, Math.round(from[0])); px < Math.min(w, to[0]); px++) { const t = (px - from[0]) / (to[0] - from[0]); for (const off of [0, 5]) dot(ctx, wire, px, from[1] + (to[1] - from[1]) * t + Math.sin(Math.PI * t) * h * .05 + off); }
     return to;
   });
+  return spots;
 }
 
 /** One flower head, seen slightly from the side. */
@@ -194,7 +202,7 @@ function paintBank(ctx: Ctx, frame: Frame, light: Light, recipe: Recipe): Plant[
     const depth = (i / count) ** 1.25, x = Math.round(noise(i * 1.3 + 2) * w), climb = bank(frame, recipe, x);
     const r = Math.max(1, Math.round((1 + depth * 6.2 * (.7 + noise(i + 77) * .5)) * scale));
     let top = Math.round(h - climb * (1.12 - depth * .72) + (noise(i + 13) - .5) * h * .1);
-    // Keep the cat's path in view; only the outer edges frame the picture with tall stems.
+    // Keep the animals' path in view; only the outer edges frame the picture with tall stems.
     if (Math.abs(x / w * 2 - 1) < .92) top = Math.max(top, hill(frame, x) + Math.round(r * .8 + noise(i) * h * .06));
     if (top > h + r) continue;
     const art = head(r, Math.floor(noise(i + 5) * 3), Math.floor(noise(i + 19) * palette.length));
@@ -211,14 +219,14 @@ function drawPlant(ctx: Ctx, { x, top, bottom, head, stem, phase }: Plant, tick:
   if (head) ctx.drawImage(head, Math.round(x + lean - head.width / 2), Math.round(top - head.height / 2));
 }
 
-function drawParticles(ctx: Ctx, { w, h }: Frame, light: Light, { kind, color }: Recipe["particles"], tick: number): void {
+function drawParticles(ctx: Ctx, { w, h }: Frame, light: Light, { kind, color }: Recipe["particles"], tick: number, wind = 0): void {
   if (kind === "none") return;
   const night = 1 - light.day, count = Math.round(w * h / (kind === "rain" ? 420 : kind === "snow" ? 700 : 2600));
   const base = kind === "fireflies" ? hex(color) : light.lit(hex(color)), fill = css(base), pale = css(mix(base, WHITE, .35));
   for (let i = 0; i < count; i++) {
     const seed = noise(i + 200), speed = kind === "rain" ? 7 + seed * 3 : kind === "snow" ? .5 + seed * .5 : .25 + seed * .3, across = kind === "rain" ? -1.2 : kind === "petals" || kind === "leaves" ? -.55 - seed * .3 : 0;
     const fall = kind === "fireflies" ? Math.sin(tick / 21 + i) * 8 : tick * speed;
-    const x = (((noise(i + 300) * w + tick * across + Math.sin(tick / 11 + i * 2) * (kind === "rain" ? 0 : 3)) % w) + w) % w, y = kind === "fireflies" ? h * (.5 + noise(i + 400) * .42) + fall : (noise(i + 400) * h + fall) % h;
+    const x = (((noise(i + 300) * w + tick * across - wind + Math.sin(tick / 11 + i * 2) * (kind === "rain" ? 0 : 3)) % w) + w) % w, y = kind === "fireflies" ? h * (.5 + noise(i + 400) * .42) + fall : (noise(i + 400) * h + fall) % h;
     if (kind === "fireflies") { const glow = Math.max(0, Math.sin(tick / 9 + i * 1.9)) * (.25 + night * .75); if (glow > .1) { ctx.globalAlpha = glow; dot(ctx, fill, x, y, 2, 2); ctx.globalAlpha = glow * .25; dot(ctx, fill, x - 1, y - 1, 4, 4); ctx.globalAlpha = 1; } }
     else if (kind === "rain") { ctx.globalAlpha = .5; dot(ctx, fill, x, y, 1, 4); ctx.globalAlpha = 1; }
     else if (kind === "snow") dot(ctx, fill, x, y, seed > .7 ? 2 : 1, seed > .7 ? 2 : 1);
@@ -226,13 +234,23 @@ function drawParticles(ctx: Ctx, { w, h }: Frame, light: Light, { kind, color }:
   }
 }
 
-// Something a click set loose: petals, hearts, raindrops, sparkles.
-type Spark = { x: number; y: number; vx: number; vy: number; fall: number; life: number; color: string; heart?: boolean };
+// Something a click set loose: petals, hearts, raindrops, birds.
+const SHAPES = {
+  heart: ["##.##", "#####", ".###.", "..#.."], note: ["..##", "..#.", "..#.", "###.", "###."], spark: ["..#", ".#.", "###", ".#.", "#.."], star: ["..#..", ".###.", "#####", ".###.", "..#.."], wings: ["#...#", ".#.#.", "..#.."],
+} as const;
+type Spark = { x: number; y: number; vx: number; vy: number; fall: number; life: number; color: string; shape?: keyof typeof SHAPES };
 function burst(count: number, make: (turn: number, i: number) => Spark): Spark[] { return Array.from({ length: count }, (_, i) => make(i / count * Math.PI * 2, i)); }
-function drawSpark(ctx: Ctx, { x, y, life, color, heart }: Spark): void {
+function drawSpark(ctx: Ctx, { x, y, life, color, shape }: Spark): void {
   ctx.globalAlpha = Math.min(1, life / 6);
-  if (heart) { dot(ctx, color, x - 2, y, 2, 2); dot(ctx, color, x + 1, y, 2, 2); dot(ctx, color, x - 1, y + 1, 3, 2); dot(ctx, color, x, y + 3); } else dot(ctx, color, x, y, 2, 2);
+  if (shape) SHAPES[shape].forEach((row, dy) => [...row].forEach((on, dx) => { if (on === "#") dot(ctx, color, x + dx - 2, y + (shape === "wings" && life % 4 < 2 ? 2 - dy : dy)); })); else dot(ctx, color, x, y, 2, 2);
   ctx.globalAlpha = 1;
+}
+const FEELINGS: Record<Reaction, { shape: keyof typeof SHAPES | "own"; count: number } | null> = { love: { shape: "own", count: 3 }, jump: { shape: "star", count: 2 }, spin: { shape: "star", count: 4 }, roll: { shape: "own", count: 2 }, startle: null, sing: { shape: "note", count: 4 }, follow: { shape: "own", count: 1 }, nap: null };
+const FEELING_COLORS = { heart: "#ff7d9c", note: "#8fb8ff", spark: "#ffe066", star: "#ffd76a", wings: "#4a4a5a" } as const;
+function feel(animal: Animal, mood: Reaction): Spark[] {
+  const feeling = FEELINGS[mood]; if (!feeling) return [];
+  const shape = feeling.shape === "own" ? animal.look.emote : feeling.shape, { box } = animal, middle = (feeling.count - 1) / 2;
+  return burst(feeling.count, (_, i) => ({ x: animal.x + (i - middle) * 7, y: box.top - 3 - (i % 2) * 4, vx: (i - middle) * .25, vy: -.6 - i * .08, fall: 0, life: 18 + i * 3, color: FEELING_COLORS[shape], shape }));
 }
 
 /** True when nothing but the wallpaper is under the pointer: no control, text or painted surface. */
@@ -245,28 +263,50 @@ function onWallpaper(target: EventTarget | null, panel: HTMLElement): boolean {
 
 export function recipeFor(settings: Pick<BackgroundSettings, "scene" | "recipe">): Recipe { return settings.scene === "custom" || settings.scene === "none" ? parseRecipe(settings.recipe) : BUILT_IN[settings.scene]; }
 
-/** Live pixel scene, lit by this computer's local clock. */
-export function mountScene(parent: HTMLElement, settings: BackgroundSettings): () => void {
+function paintLayers(at: Frame, minute: number, hour: number, recipe: Recipe): Painted {
+  const midday = [hex(recipe.sky.top), hex(recipe.sky.middle), hex(recipe.sky.horizon)] as const, light = lightAt(hour, midday), far = sheet(at.w, at.h), land = sheet(at.w, at.h);
+  paintFar(far, at, light, recipe);
+  const spots = paintProps(land, at, light, recipe); paintHill(land, at, light, recipe);
+  return { minute, light, far: far.canvas, land: land.canvas, spots, plants: paintBank(land, at, light, recipe), ...paintSky(at, light, recipe.clouds), clouds: paintClouds(at, light, recipe) };
+}
+/** One small still of a scene at noon, for pickers. */
+export function paintThumb(ctx: Ctx, recipe: Recipe): void {
+  const { width: w, height: h } = ctx.canvas, { back, clouds, far, land, plants } = paintLayers({ w, h }, 0, 12, recipe);
+  ctx.drawImage(back, 0, 0); for (const cloud of clouds) ctx.drawImage(cloud.art, cloudX(cloud, w, 0), cloud.y);
+  ctx.drawImage(far, 0, 0); ctx.drawImage(land, 0, 0); for (const plant of plants) drawPlant(ctx, plant, 0);
+}
+
+const LANDINGS: readonly Reaction[] = ["love", "jump", "spin", "roll", "startle", "sing"];
+export interface Scene {
+  canvas: HTMLCanvasElement;
+  /** Characters drawn on their own, so text styles can keep them readable. */
+  actors: HTMLCanvasElement | null;
+  /** `away` runs from 0 at the newest message to 1 far up; `speed` is the scroll since the last call, in screens. */
+  scroll(away: number, speed: number): void;
+  dispose(): void;
+}
+/** Live pixel scene, lit by this computer's local clock. `onFrame` runs after every drawn frame. */
+export function mountScene(parent: HTMLElement, settings: BackgroundSettings, onFrame: () => void = () => {}): Scene | null {
   const canvas = document.createElement("canvas"), context = canvas.getContext("2d");
-  if (!context) return () => {};
-  const ctx = context, recipe = recipeFor(settings), midday = [hex(recipe.sky.top), hex(recipe.sky.middle), hex(recipe.sky.horizon)] as const;
-  parent.append(canvas);
+  if (!context) return null;
+  const ctx = context, recipe = recipeFor(settings), looks: Avatar[] = castOf(settings.animals ?? recipe.animals);
+  const actors = settings.style === "characters" ? document.createElement("canvas") : null, stage = actors?.getContext("2d") ?? ctx;
+  parent.append(canvas); if (actors) { actors.className = "engawa-actors"; parent.append(actors); }
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const panel = parent.closest(".engawa-capy-layer")?.parentElement ?? parent;
-  let cat: Cat | null = null, sparks: Spark[] = [], rustle = { x: 0, at: -99 }, squash: { x: number; at: number } = { x: 0, at: -99 };
-  let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setInterval> | undefined, visible = true;
+  let cast: Animal[] = [], ranges: Range[] = [], sparks: Spark[] = [], rustle = { x: 0, at: -99 }, squash: { x: number; at: number } = { x: 0, at: -99 };
+  let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setInterval> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
   let tick = 1; // The first frame, and the only reduced-motion pose, has open eyes.
+  let pointer: number | null = null, away = 0, gust = 0, wind = 0, queued = 0;
+  let held: { animal: Animal; id: number; moved: boolean; from: readonly [number, number]; x: number; y: number; trail: { x: number; y: number; at: number }[] } | null = null, grabbed = false;
 
-  function paint(at: Frame, minute: number, hour: number): Painted {
-    const light = lightAt(hour, midday), land = sheet(at.w, at.h);
-    paintFar(land, at, light, recipe); paintProps(land, at, light, recipe); paintHill(land, at, light, recipe);
-    const plants = paintBank(land, at, light, recipe);
-    return { minute, light, land: land.canvas, plants, ...paintSky(at, light, recipe.clouds), clouds: paintClouds(at, light, recipe) };
-  }
+  // Scrolling up looks up: near layers sink faster than far ones.
+  const sink = (share: number) => frame ? Math.round(away * share * frame.h) : 0;
+  const ground = (x: number) => hill(frame!, x) + sink(.2);
   function draw(): void {
     if (!frame) return;
     const now = new Date(), minute = Math.floor(now.getTime() / MINUTE_MS), { w, h } = frame;
-    if (painted?.minute !== minute) painted = paint(frame, minute, now.getHours() + now.getMinutes() / 60);
+    if (painted?.minute !== minute) painted = paintLayers(frame, minute, now.getHours() + now.getMinutes() / 60, recipe);
     const { light, disc } = painted, dark = (1 - ramp(0, .55, light.day)) * (1 - ramp(.6, 1, recipe.clouds));
     ctx.drawImage(painted.back, 0, 0);
     if (dark > 0) for (let i = 0; i < w * h / 420; i++) {
@@ -275,62 +315,131 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings): (
       if (Math.hypot(x - disc[0], y - disc[1]) < 10) continue;
       dot(ctx, `rgb(240 243 255 / ${dark * ((tick + Math.floor(noise(i + 5) * 60)) % 60 < 5 ? .3 : 1) * (.35 + noise(i + 9) * .6)})`, x, y);
     }
-    for (const cloud of painted.clouds) ctx.drawImage(cloud.art, cloudX(cloud, w, tick), cloud.y + (cloud.x === squash.x && tick - squash.at < 6 ? [2, 3, 2, 1, 0, -1][tick - squash.at]! : 0));
-    ctx.drawImage(painted.land, 0, 0);
-    // Plants are ordered far to near, so the cat stands between two halves.
+    for (const cloud of painted.clouds) ctx.drawImage(cloud.art, cloudX(cloud, w, tick), cloud.y + sink(.04) + (cloud.x === squash.x && tick - squash.at < 6 ? [2, 3, 2, 1, 0, -1][tick - squash.at]! : 0));
+    ctx.drawImage(painted.far, 0, sink(.1));
+    ctx.save(); ctx.translate(0, sink(.2)); ctx.drawImage(painted.land, 0, 0);
+    // Plants are ordered far to near, so the animals stand between two halves.
     const half = Math.floor(painted.plants.length * .45);
-    const swayed = (plant: Plant) => { const age = tick - rustle.at, near = 1 - Math.abs(plant.x - rustle.x) / 22; drawPlant(ctx, plant, tick, age < 14 && near > 0 ? Math.sin(age * 1.4 + .8) * 5 * near * (1 - age / 14) : 0); };
-    painted.plants.slice(0, half).forEach(swayed);
-    if (cat) { const at = frame; paintCat(ctx, cat, x => hill(at, x), recipe.cat.coat, light, tick); }
-    painted.plants.slice(half).forEach(swayed);
-    drawParticles(ctx, frame, light, recipe.particles, tick);
-    for (const spark of sparks) drawSpark(ctx, spark);
+    const swayed = (plant: Plant) => { const age = tick - rustle.at, near = 1 - Math.abs(plant.x - rustle.x) / 22; drawPlant(ctx, plant, tick, (age < 14 && near > 0 ? Math.sin(age * 1.4 + .8) * 5 * near * (1 - age / 14) : 0) - gust * (3 + Math.sin(tick * 1.3 + plant.x / 14) * 2)); };
+    painted.plants.slice(0, half).forEach(swayed); ctx.restore();
+    if (actors) stage.clearRect(0, 0, w, h);
+    const lifted = (animal: Animal) => animal.held || airborne(animal);
+    for (const animal of cast) if (!lifted(animal)) paintAnimal(stage, animal, ground, light, tick);
+    ctx.save(); ctx.translate(0, sink(.2)); painted.plants.slice(half).forEach(swayed); ctx.restore();
+    for (const animal of cast) if (lifted(animal)) paintAnimal(stage, animal, ground, light, tick);
+    drawParticles(ctx, frame, light, recipe.particles, tick, wind);
+    for (const spark of sparks) drawSpark(stage, spark);
     canvas.dataset.rendered = "true";
+    onFrame();
   }
   function step(): void {
     tick++;
-    if (cat && frame) stepCat(cat, frame.stops);
+    if (frame) for (const animal of cast) stepAnimal(animal, cast, ranges, frame.w, pointer);
     sparks = sparks.filter(spark => spark.life-- > 0);
     for (const spark of sparks) { spark.x += spark.vx; spark.y += spark.vy; spark.vy += spark.fall; }
+    wind += gust * 9; gust = gust < .05 ? 0 : gust * .82;
     draw();
   }
-  type Hit = Readonly<{ kind: "cat" | "sun" | "ground"; x: number; y: number }> | Readonly<{ kind: "cloud"; cloud: Cloud; x: number; y: number }>;
-  function hit(event: MouseEvent): Hit | null {
-    if (!frame || !painted || reduced.matches) return null;
-    const box = canvas.getBoundingClientRect(), { w, h } = frame, x = (event.clientX - box.left) / box.width * w, y = (event.clientY - box.top) / box.height * h;
-    if (x < 0 || y < 0 || x >= w || y >= h) return null;
-    const ground = hill(frame, x);
-    if (cat && Math.abs(x - cat.x) < 13 && y > hill(frame, cat.x) - 19 && y < ground + 3) return { kind: "cat", x, y };
-    if (y > ground - 2) return { kind: "ground", x, y };
-    if (Math.hypot(x - painted.disc[0], y - painted.disc[1]) < 11) return { kind: "sun", x, y };
-    const cloud = [...painted.clouds].reverse().find(at => ((x - cloudX(at, w, tick)) / at.art.width * 2 - 1) ** 2 + ((y - at.y) / at.art.height * 2 - 1) ** 2 < 1);
-    return cloud ? { kind: "cloud", cloud, x, y } : null;
+  function poke(animal: Animal, choices?: readonly Reaction[]): void { sparks.push(...feel(animal, pokeAnimal(animal, choices))); }
+  /** Runs only while something is held or falling. */
+  function fly(): void {
+    if (fast) return;
+    fast = setInterval(() => {
+      if (!frame) return;
+      for (const animal of cast) if (!animal.held && airborne(animal) && fallAnimal(animal, frame.w)) {
+        const { x } = animal, y = ground(x), dust = css(mix(painted!.light.lit(hex(recipe.ground)), WHITE, .45));
+        sparks.push(...burst(6, (_, i) => ({ x: x + (i - 2.5) * 2, y, vx: (i - 2.5) * .7, vy: -.8 - i % 2 * .5, fall: .14, life: 9, color: dust }))); poke(animal, LANDINGS);
+      }
+      if (!cast.some(animal => animal.held || airborne(animal))) { clearInterval(fast); fast = undefined; }
+      draw();
+    }, FAST_MS);
   }
-  // Small, brief replies to a click. Nothing here asks for attention on its own.
-  function play(event: MouseEvent): void {
-    const found = event.button === 0 && getSelection()?.isCollapsed !== false && onWallpaper(event.target, panel) ? hit(event) : null;
-    if (!found || !frame || !painted) return;
-    const { light, disc } = painted, { x, y } = found, at = frame;
-    if (found.kind === "cat" && cat) {
-      petCat(cat); const top = hill(at, cat.x) - 18, from = cat.x;
-      sparks.push(...burst(3, (_, i) => ({ x: from - 5 + i * 5, y: top - (i % 2) * 3, vx: (i - 1) * .25, vy: -.7 - i * .1, fall: 0, life: 18 + i * 3, color: "#ff7d9c", heart: true })));
+  function place(event: { clientX: number; clientY: number }): readonly [number, number] | null {
+    if (!frame || reduced.matches) return null;
+    const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * frame.w, y = (event.clientY - box.top) / box.height * frame.h;
+    return x < 0 || y < 0 || x >= frame.w || y >= frame.h ? null : [x, y];
+  }
+  type Hit = Readonly<{ kind: "animal"; animal: Animal } | { kind: "prop"; spot: Spot } | { kind: "cloud"; cloud: Cloud } | { kind: "sun" } | { kind: "ground" }>;
+  function hit(x: number, y: number): Hit | null {
+    if (!frame || !painted) return null;
+    const { w } = frame, animal = [...cast].reverse().find(({ box }) => x > box.left - 2 && x < box.right + 2 && y > box.top - 2 && y < box.bottom + 2);
+    if (animal) return { kind: "animal", animal };
+    const spot = [...painted.spots].reverse().find(at => Math.abs(x - at.x) < at.half && y - sink(.2) > at.top && y - sink(.2) < at.bottom);
+    if (spot) return { kind: "prop", spot };
+    if (y > ground(x) - 2) return { kind: "ground" };
+    if (Math.hypot(x - painted.disc[0], y - painted.disc[1]) < 11) return { kind: "sun" };
+    const cloud = [...painted.clouds].reverse().find(at => ((x - cloudX(at, w, tick)) / at.art.width * 2 - 1) ** 2 + ((y - at.y - sink(.04)) / at.art.height * 2 - 1) ** 2 < 1);
+    return cloud ? { kind: "cloud", cloud } : null;
+  }
+  const flock = (x: number, y: number, count: number) => burst(count, (_, i) => ({ x: x + (i - count / 2) * 5, y: y + (i % 2) * 4, vx: (x < frame!.w / 2 ? 1 : -1) * (1.6 + i * .3), vy: -1.3 - (i % 3) * .3, fall: 0, life: 34, color: painted!.light.day > .4 ? "#4a4a5a" : "#c9cce0", shape: "wings" }));
+  const scatter = (x: number, y: number, wide: number, tints: readonly string[], count = 12) => burst(count, (_, i) => ({ x: x + (noise(i + tick) - .5) * wide, y: y + noise(i + tick + 50) * 8, vx: (noise(i + tick + 9) - .5) * .9, vy: .2 + noise(i) * .5, fall: .04, life: 26 + i % 7, color: css(mix(painted!.light.lit(hex(tints[i % tints.length]!)), WHITE, i % 2 ? .3 : .05)) }));
+  const rise = (x: number, y: number, shape: keyof typeof SHAPES, count = 3) => burst(count, (_, i) => ({ x: x + (i - (count - 1) / 2) * 6, y: y - i * 3, vx: (i % 2 ? .3 : -.3), vy: -.7, fall: 0, life: 22 + i * 4, color: FEELING_COLORS[shape], shape }));
+  // Small, brief replies to a click, drawn at random. Nothing here asks for attention on its own.
+  function answer(found: Exclude<Hit, { kind: "animal" }>, x: number, y: number): void {
+    const { light, disc } = painted!, at = frame!, shade = (tint: string, pale: number) => css(mix(light.lit(hex(tint)), WHITE, pale));
+    if (found.kind === "prop") {
+      const { spot } = found, top = spot.top + sink(.2), { kind } = spot;
+      const leaves = () => scatter(spot.x, top + 6, spot.half * 1.6, [spot.color]), birds = () => flock(spot.x, top + 4, 3);
+      const replies: Record<Spot["kind"], readonly (() => Spark[])[]> = {
+        tree: [leaves, birds, () => [...leaves(), ...birds()]], pine: [leaves, birds, () => scatter(spot.x, top, spot.half * 2, ["#ffffff"])], bamboo: [leaves, birds],
+        torii: [() => rise(spot.x, top, "star", 5), birds, () => rise(spot.x, top, "note")], house: [() => rise(spot.x, top, "heart"), () => rise(spot.x, top, "note", 4), birds],
+        pole: [birds, () => rise(spot.x, top, "spark", 4)], lantern: [() => rise(spot.x, top, "star"), () => scatter(spot.x, top, 14, ["#ffd27a", "#ffb84d"], 8), () => rise(spot.x, top, "heart")],
+      };
+      sparks.push(...pick(replies[kind])());
     } else if (found.kind === "ground") {
-      if (cat) callCat(cat, Math.min(at.w - 12, Math.max(12, Math.round(x))));
+      const near = [...cast].filter(animal => !animal.held).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)), spread = Math.random() < .3 ? near : near.slice(0, 1);
+      spread.forEach((animal, i) => callAnimal(animal, x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 20, at.w));
       rustle = { x, at: tick };
       const { kind, colors } = recipe.plants, tints = kind === "none" || kind === "grass" ? [recipe.ground] : colors;
-      sparks.push(...burst(12, (turn, i) => ({ x: x + Math.cos(turn) * 3, y: y + Math.sin(turn) * 2, vx: Math.cos(turn) * 1.6, vy: Math.sin(turn) - 1.9, fall: .16, life: 14 + i % 4, color: css(mix(light.lit(hex(tints[i % tints.length]!)), WHITE, i % 2 ? .55 : .2)) })));
+      sparks.push(...Math.random() < .25 ? flock(x, y - 6, 4).map((spark, i) => ({ ...spark, color: FEELING_COLORS[(["heart", "star", "note"] as const)[i % 3]!] })) : burst(12, (turn, i) => ({ x: x + Math.cos(turn) * 3, y: y + Math.sin(turn) * 2, vx: Math.cos(turn) * 1.6, vy: Math.sin(turn) - 1.9, fall: .16, life: 14 + i % 4, color: shade(tints[i % tints.length]!, i % 2 ? .55 : .2) })));
     } else if (found.kind === "cloud") {
-      squash = { x: found.cloud.x, at: tick }; const { art, y: top } = found.cloud, left = cloudX(found.cloud, at.w, tick), drop = css(mix(light.lit(hex("#6fb0ec")), WHITE, .2));
-      sparks.push(...burst(12, (_, i) => ({ x: left + art.width * (.2 + .6 * noise(i + tick)), y: top + art.height - 2 - noise(i) * 5, vx: 0, vy: 1 + noise(i + 7), fall: .22, life: 12 + i % 6, color: drop })));
+      squash = { x: found.cloud.x, at: tick }; const { art, y: top } = found.cloud, left = cloudX(found.cloud, at.w, tick);
+      const [tints, fall] = pick([[["#6fb0ec"], .22], [["#ffffff"], .01], [["#ff8f9c", "#ffd76a", "#8fd98a", "#7fb8ff", "#c49bff"], .12]] as const);
+      sparks.push(...burst(14, (_, i) => ({ x: left + art.width * (.2 + .6 * noise(i + tick)), y: top + art.height - 2 - noise(i) * 5, vx: 0, vy: fall < .1 ? .7 : 1 + noise(i + 7), fall, life: fall < .1 ? 30 : 12 + i % 6, color: shade(tints[i % tints.length]!, .2) })));
     } else {
       const day = light.hour > 5.5 && light.hour < 19.5;
-      // The sun throws light; the moon sends a shooting star.
-      sparks.push(...day ? burst(12, turn => ({ x: disc[0] + Math.cos(turn) * 9, y: disc[1] + Math.sin(turn) * 9, vx: Math.cos(turn) * 1.2, vy: Math.sin(turn) * 1.2, fall: 0, life: 12, color: "#ffe9a6" }))
-        : burst(7, (_, i) => ({ x: disc[0] + 14 + i * 2, y: disc[1] + i * .7, vx: 5, vy: 1.8, fall: 0, life: 6 + i * 2, color: "#f4f1ff" })));
+      // The sun throws light or birds; the moon sends a shooting star or a few small ones.
+      sparks.push(...day ? Math.random() < .7 ? burst(12, turn => ({ x: disc[0] + Math.cos(turn) * 9, y: disc[1] + Math.sin(turn) * 9, vx: Math.cos(turn) * 1.2, vy: Math.sin(turn) * 1.2, fall: 0, life: 12, color: "#ffe9a6" })) : flock(disc[0], disc[1], 5)
+        : Math.random() < .7 ? burst(7, (_, i) => ({ x: disc[0] + 14 + i * 2, y: disc[1] + i * .7, vx: 5, vy: 1.8, fall: 0, life: 6 + i * 2, color: "#f4f1ff" })) : rise(disc[0], disc[1] + 8, "star", 4));
     }
-    draw();
   }
-  function hover(event: PointerEvent): void { const found = hit(event); if (found && found.kind !== "ground" && onWallpaper(event.target, panel)) panel.dataset.engawaPlayable = found.kind; else delete panel.dataset.engawaPlayable; }
+  function play(event: MouseEvent): void {
+    const at = !grabbed && event.button === 0 && getSelection()?.isCollapsed !== false ? place(event) : null, found = at && onWallpaper(event.target, panel) ? hit(...at) : null;
+    if (!at || !found || found.kind === "animal") return;
+    answer(found, ...at); draw();
+  }
+  // Animals answer the press itself, so a drag and a tap both work by mouse, pen and touch.
+  function press(event: PointerEvent): void {
+    grabbed = false;
+    const at = event.button === 0 && event.isPrimary ? place(event) : null, found = at && hit(...at);
+    if (!at || found?.kind !== "animal" || !onWallpaper(event.target, panel)) return;
+    grabbed = true; held = { animal: found.animal, id: event.pointerId, moved: false, from: [event.clientX, event.clientY], x: at[0], y: at[1], trail: [] };
+  }
+  function drag(event: PointerEvent): void {
+    const at = place(event); pointer = at?.[0] ?? null;
+    if (held && event.pointerId === held.id && frame) {
+      if (!held.moved && Math.hypot(event.clientX - held.from[0], event.clientY - held.from[1]) < 5) return;
+      const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * frame.w, y = (event.clientY - box.top) / box.height * frame.h, { animal } = held;
+      held.moved = true; panel.dataset.engawaPlayable = "held";
+      animal.held = true; animal.mood = null; animal.walked = null; animal.rise = 0; animal.x = Math.min(frame.w - 8, Math.max(8, x)); animal.lift = Math.max(0, ground(animal.x) - y - 7);
+      held.trail = [...held.trail, { x: animal.x, y: animal.lift, at: event.timeStamp }].filter(point => event.timeStamp - point.at < 90); fly();
+      return;
+    }
+    if (event.pointerType === "touch") return;
+    const found = at && hit(...at);
+    if (found && found.kind !== "ground" && onWallpaper(event.target, panel)) panel.dataset.engawaPlayable = found.kind; else delete panel.dataset.engawaPlayable;
+  }
+  function release(event: PointerEvent): void {
+    if (!held || event.pointerId !== held.id) return;
+    const { animal, moved, trail } = held; held = null; delete panel.dataset.engawaPlayable;
+    if (!moved) { if (event.type === "pointerup") poke(animal); draw(); return; }
+    // Throw it as fast as the hand was moving when it let go.
+    const first = trail[0], last = trail.at(-1), spell = first && last ? Math.max(FAST_MS, last.at - first.at) / FAST_MS : 1, speed = (value: number) => Math.min(7, Math.max(-7, value / spell));
+    animal.held = false; animal.drift = first && last ? speed(last.x - first.x) : 0; animal.rise = (first && last ? speed(last.y - first.y) : 0) || -.01; fly();
+  }
+  const quiet = (event: Event) => { if (held) event.preventDefault(); }; // No text selection while an animal is held.
+  function touch(event: TouchEvent): void { const finger = event.touches.length === 1 ? event.touches[0]! : null, at = finger && place(finger); if (at && hit(...at)?.kind === "animal" && onWallpaper(event.target, panel)) event.preventDefault(); }
+
   function schedule(): void {
     clearInterval(timer);
     if (document.hidden || !visible) return;
@@ -341,26 +450,42 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings): (
   function resize(): void {
     const { clientWidth, clientHeight } = canvas;
     if (!clientWidth || !clientHeight) return;
-    // Short canvases use finer pixels so the cat never outgrows the picture.
+    // Short canvases use finer pixels so the animals never outgrow the picture.
     const pixel = Math.max(1, Math.min(PIXEL[settings.quality], Math.floor(clientHeight / 110)));
     const before = canvas.width, w = canvas.width = Math.ceil(clientWidth / pixel), h = canvas.height = Math.ceil(clientHeight / pixel);
+    if (actors) { actors.width = w; actors.height = h; }
     // Rest beside the column where there is room, otherwise anywhere along the hill.
-    const beside = (w - COLUMN / pixel) / 2, side = beside < 28 ? w / 2 : beside, stop = (x: number, seconds: number): Stop => ({ x: Math.round(x), rest: seconds * 1000 / FRAME_MS });
-    frame = { w, h, stops: [stop(w - side * .62, 2), stop(w - side * .28, 7), stop(w - side * .6, 5), stop(side * .7, 8), stop(side * .5, 4)] };
-    if (recipe.cat.show) cat = cat ? { ...cat, x: Math.round(cat.x / before * w), goal: null, walked: null } : newCat(frame.stops);
+    const beside = (w - COLUMN / pixel) / 2, edge = Math.max(12, beside * .15);
+    ranges = beside < 28 || settings.reading === "clear" ? [[12, w - 12]] : [[edge, beside - 10], [w - beside + 10, w - edge]];
+    frame = { w, h };
+    if (cast.length) for (const animal of cast) Object.assign(animal, { x: Math.round(animal.x / before * w), goal: null, walked: null });
+    else for (const look of looks) cast.push(newAnimal(look, ranges, cast));
     painted = null;
     draw();
   }
   const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
   const intersection = new IntersectionObserver(entries => { visible = entries.at(-1)?.isIntersecting ?? true; schedule(); }); intersection.observe(parent);
   document.addEventListener("visibilitychange", schedule); reduced.addEventListener("change", schedule);
-  panel.addEventListener("click", play); panel.addEventListener("pointermove", hover);
+  const listening = new AbortController(), { signal } = listening;
+  if (settings.interactive) {
+    panel.addEventListener("click", play, { signal }); panel.addEventListener("pointerdown", press, { signal }); panel.addEventListener("mousedown", quiet, { signal });
+    panel.addEventListener("touchstart", touch, { signal, passive: false });
+    window.addEventListener("pointermove", drag, { signal }); window.addEventListener("pointerup", release, { signal }); window.addEventListener("pointercancel", release, { signal });
+  }
   resize(); schedule();
-  return () => {
-    clearInterval(timer);
-    resizeObserver.disconnect(); intersection.disconnect();
-    document.removeEventListener("visibilitychange", schedule); reduced.removeEventListener("change", schedule);
-    panel.removeEventListener("click", play); panel.removeEventListener("pointermove", hover); delete panel.dataset.engawaPlayable;
-    canvas.remove();
+  return {
+    canvas, actors,
+    scroll(next, speed) {
+      if (reduced.matches) return;
+      if (settings.scroll === "breeze") { gust = Math.max(-1.6, Math.min(1.6, gust + speed * 2.4)); return; }
+      const before = sink(.2); away = next;
+      if (sink(.2) !== before && !queued) queued = requestAnimationFrame(() => { queued = 0; draw(); });
+    },
+    dispose() {
+      clearInterval(timer); clearInterval(fast); cancelAnimationFrame(queued); listening.abort();
+      resizeObserver.disconnect(); intersection.disconnect();
+      document.removeEventListener("visibilitychange", schedule); reduced.removeEventListener("change", schedule);
+      delete panel.dataset.engawaPlayable; canvas.remove(); actors?.remove();
+    },
   };
 }

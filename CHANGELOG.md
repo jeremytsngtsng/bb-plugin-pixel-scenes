@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 - 2026-12-29
+
+- Add 16 more animals, up to eight at once, and **Add your own**: describe a
+  character and Claude builds it from the same parts.
+- Poke, drag and toss any animal. Trees, houses, clouds, the sun, the moon and the
+  ground answer clicks too, with a random reply each time.
+- Add drawing styles for scenes and images: Pixels, Dots and Characters, with
+  ready-made character sets or your own.
+- Add faded edges, scroll effects, and a reading area that can be solid, tinted,
+  glass or transparent.
+- Prompts can set the animals, style, edges, scroll effect and reading area.
+- Replace the settings screen. Changes save by themselves, with a live preview.
+- Move the editor from the thread header to the right panel.
+- A new install starts with the flower meadow and the cat.
+
 ## 0.4.0 - 2026-12-29
 
 - Rename the plugin to **Engawa** (id `engawa`, command `bb engawa`). It is a fork

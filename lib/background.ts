@@ -103,6 +103,10 @@ ${NEW_THREAD_TARGET}:has(> .engawa-capy-layer > .engawa-capy-ink[data-scene]:not
   padding:16px; border:1px solid color-mix(in oklab,var(--border) 70%,transparent); border-radius:16px;
   background:color-mix(in oklab,var(--background) 92%,transparent);
 }
+${NEW_THREAD_TARGET}:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]) [data-testid="plugin-homepage-sections"] {
+  background:color-mix(in oklab,var(--background) max(35%,var(--engawa-surface)),transparent) !important;
+  -webkit-backdrop-filter:blur(var(--engawa-blur)); backdrop-filter:blur(var(--engawa-blur));
+}
 @media (min-width:768px) {
   ${NEW_THREAD_TARGET} [data-app-composer-role="primary"] > :last-child {
     position:relative; z-index:0; margin-top:8px; padding:5px 9px;
@@ -123,29 +127,55 @@ ${NEW_THREAD_TARGET}:has(> .engawa-capy-layer > .engawa-capy-ink[data-scene]:not
 }
 ${MOBILE_RECENTS}
 `;
+const CHAT = '[id="thread-detail-timeline-panel"]';
+// The reading area is the column of messages. It can be a solid page, a tinted
+// or frosted pane, or nothing at all. The footer always keeps enough frost to
+// stop messages from showing through it while they scroll past.
 export const READING_SURFACE = `
-[id="thread-detail-timeline-panel"] .thread-scrollbar:has(> div > .mx-auto) {
+${CHAT} { --engawa-page:var(--background); --engawa-foot:var(--background); --engawa-table:var(--background); --engawa-frost:none; }
+${CHAT}:is([data-engawa-reading="tinted"],[data-engawa-reading="glass"],[data-engawa-reading="clear"]) {
+  --engawa-page:color-mix(in oklab,var(--background) var(--engawa-surface),transparent);
+  --engawa-foot:color-mix(in oklab,var(--background) var(--engawa-footer),transparent);
+  --engawa-table:color-mix(in oklab,var(--background) 84%,transparent);
+}
+/* BB's quiet grays are made for a plain page. */
+${CHAT}:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto {
+  --muted-foreground:var(--foreground); --subtle-foreground:var(--foreground);
+}
+${CHAT}:not([data-engawa-reading="solid"]) .thread-scrollbar > div > .mx-auto .opacity-40 { opacity:.75; }
+${CHAT}[data-engawa-reading="glass"] { --engawa-frost:blur(var(--engawa-blur)) saturate(1.25); }
+${CHAT}[data-engawa-reading="clear"] { --engawa-page:transparent; }
+${CHAT} .thread-scrollbar:has(> div > .mx-auto) {
   background-color:transparent;
 }
-[id="thread-detail-timeline-panel"] .thread-scrollbar > div > .mx-auto {
-  background-color:var(--background); box-shadow:0 0 0 1px var(--border);
+${CHAT} .thread-scrollbar > div > .mx-auto {
+  background-color:var(--engawa-page); box-shadow:0 0 0 1px var(--border);
+  -webkit-backdrop-filter:var(--engawa-frost); backdrop-filter:var(--engawa-frost);
+}
+${CHAT}[data-engawa-reading="clear"] .thread-scrollbar > div > .mx-auto {
+  box-shadow:none;
+  text-shadow:0 0 2px var(--background),0 0 3px var(--background),0 0 5px var(--background),0 0 8px var(--background),0 0 12px var(--background),0 0 18px var(--background);
 }
 /* Continue the wallpaper beside the sticky composer instead of covering
    the bottom of the whole pane with the host's full-width footer paint. */
-[id="thread-detail-timeline-panel"] [data-scroll-footer] > .bg-background:has(> .mx-auto) {
+${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) {
   background-color:transparent;
 }
-[id="thread-detail-timeline-panel"] [data-scroll-footer] > .bg-background > .mx-auto {
-  background-color:var(--background);
+${CHAT} [data-scroll-footer] > .bg-background > .mx-auto {
+  background-color:var(--engawa-foot);
 }
-[id="thread-detail-timeline-panel"] [data-scroll-footer] > .bg-background:has(> .mx-auto) > [data-overflow-fade] {
+${CHAT}:not([data-engawa-reading="solid"]) [data-scroll-footer] > .bg-background > .mx-auto {
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+}
+${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) > [data-overflow-fade] {
   left:50%; right:auto; width:min(760px,100%); transform:translateX(-50%);
 }
+${CHAT}:not([data-engawa-reading="solid"]) [data-scroll-footer] > .bg-background > [data-overflow-fade] { display:none; }
 /* BB intentionally lets wide Markdown tables extend beyond the text column.
    Paint the whole scrollable table surface, including its overflow area. */
-[id="thread-detail-timeline-panel"] [data-markdown-preview] table,
-[id="thread-detail-timeline-panel"] [data-markdown-preview] div:has(> table) {
-  background-color:var(--background);
+${CHAT} [data-markdown-preview] table,
+${CHAT} [data-markdown-preview] div:has(> table) {
+  background-color:var(--engawa-table);
 }
 `;
 

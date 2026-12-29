@@ -1,7 +1,8 @@
 import { VERTEX_SHADER, DITHERING_SHADER } from "./capy-shaders.ts";
 import { ANIMATED_PHOTO_SHADER, patternUniforms } from "./photo-shader.ts";
 import { isAnimatedImage, type BackgroundSettings } from "./model.ts";
-import { mountScene } from "./scene.ts";
+import { mountScene, type Scene } from "./scene.ts";
+import { CELL, CHARACTER_SHADER, drawGlyphs, lightRange } from "./characters.ts";
 import { openAnimatedImage, type FramePlayer } from "./animated-image.ts";
 
 export const CAPY_CSS = `
@@ -27,7 +28,13 @@ export const CAPY_CSS = `
   mask-image:linear-gradient(to bottom, #000 42%, transparent 50%);
 }
 .engawa-capy-ink[data-scene][data-half-wallpaper] canvas { height:50%; }
-[data-engawa-playable] { cursor:pointer; }
+.engawa-capy-ink canvas[data-characters] { image-rendering:auto; }
+.engawa-capy-ink canvas.engawa-actors { z-index:1; }
+/* A styled scene still drives the picture and the clicks from its own hidden canvas. */
+.engawa-capy-ink[data-styled] > canvas:first-of-type { visibility:hidden; }
+[data-engawa-playable] { cursor:grab; }
+[data-engawa-playable="sun"], [data-engawa-playable="cloud"], [data-engawa-playable="prop"] { cursor:pointer; }
+[data-engawa-playable="held"], [data-engawa-playable="held"] * { cursor:grabbing !important; }
 
 `;
 
@@ -41,9 +48,9 @@ export const QUALITY_SCALE: Record<BackgroundSettings["quality"], number> = {
 export const MAX_IMAGE_FRAMEBUFFER_PIXELS = 2_073_600;
 
 // Settings whose change needs a fresh shader program and uniforms.
-const SHADER_KEYS = ["scene", "recipe", "effect", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
+const SHADER_KEYS = ["scene", "recipe", "animals", "style", "characters", "characterColor", "backdrop", "scroll", "reading", "interactive", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
 export function shaderSettingsChanged(previous: BackgroundSettings, next: BackgroundSettings): boolean {
-  return SHADER_KEYS.some(key => previous[key] !== next[key]);
+  return SHADER_KEYS.some(key => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
 }
 
 /** A still photo with no texture motion only needs redrawing on resize. */
@@ -67,6 +74,12 @@ export function canvasSize(width: number, height: number, quality: BackgroundSet
   };
 }
 
+/** Fade the picture out toward one or more edges. */
+export function edgeMask({ edge, fade }: Pick<BackgroundSettings, "edge" | "fade">): string {
+  const soft = Math.round(fade * 90), end = (side: string) => `linear-gradient(to ${side}, transparent, #000 ${soft}%)`, both = (axis: string) => `linear-gradient(to ${axis}, transparent, #000 ${soft / 2}%, #000 ${100 - soft / 2}%, transparent)`;
+  return !fade ? "none" : { none: "none", bottom: end("top"), top: end("bottom"), sides: both("right"), all: `${both("right")}, ${both("bottom")}` }[edge];
+}
+
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
   const layer = document.createElement("div"); layer.className = "engawa-capy-layer"; layer.ariaHidden = "true";
   const air = document.createElement("div"); air.className = "engawa-capy-air";
@@ -77,7 +90,21 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
   let settings = initial;
   let currentImage: string | null | undefined;
   let disposeShader = () => {};
+  let scene: Scene | null = null;
   let stopped = false;
+  let from: number | null = null;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  function scrolled(event: Event): void {
+    const area = event.target;
+    if (settings.scroll === "still" || !(area instanceof HTMLElement) || area.clientHeight < parent.clientHeight * .5 || area.scrollHeight <= area.clientHeight) return;
+    // Chats rest at the newest message, pages at their top.
+    const top = area.scrollTop, distance = parent.id !== "thread-detail-timeline-panel" ? top : top < 0 ? -top : area.scrollHeight - area.clientHeight - top;
+    const away = 1 - Math.exp(-Math.max(0, distance) / 1400), speed = from === null ? 0 : (distance - from) / area.clientHeight; from = distance;
+    if (settings.scroll === "fade") ink.style.setProperty("--engawa-away", String(1 - away * .85));
+    else if (scene) scene.scroll(away, speed);
+    else if (settings.scroll === "parallax" && !reduced?.matches) ink.style.transform = `translateY(${(away * 8 - 4).toFixed(2)}%) scale(1.08)`;
+  }
+  parent.addEventListener("scroll", scrolled, { capture: true, passive: true });
   const theme = new MutationObserver(() => update(settings, currentImage ?? null, true));
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-color-theme", "data-theme"] });
   function update(next: BackgroundSettings, image: string | null, refresh = false): void {
@@ -85,11 +112,17 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     const previous = settings;
     settings = next;
     const dark = document.documentElement.classList.contains("dark");
-    const scene = settings.scene !== "none";
-    if (scene) image = null;
+    const live = settings.scene !== "none";
+    if (live) image = null;
+    // A pattern has no picture under it, so it is always made of dots.
+    const style = !live && !image ? "dots" : settings.style;
     layer.style.display = settings.enabled ? "" : "none";
-    ink.style.opacity = String(scene ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1)));
-    ink.style.mixBlendMode = image || scene ? "normal" : dark ? "screen" : "multiply";
+    layer.style.maskImage = edgeMask(settings); layer.style.maskComposite = "intersect";
+    parent.dataset.engawaReading = settings.reading;
+    for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--engawa-${name}`, value!);
+    if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--engawa-away"); }
+    ink.style.opacity = `calc(var(--engawa-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;
+    ink.style.mixBlendMode = image || live ? "normal" : dark ? "screen" : "multiply";
     ink.style.backgroundSize = settings.fit;
     // The settings toggle affects New thread only: show the top half of the
     // wallpaper with a fade to the theme background at the midpoint.
@@ -98,28 +131,35 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     focus.style.opacity = "0";
     if (settings.dimmerEnabled && !conversation) ink.dataset.halfWallpaper = "";
     else delete ink.dataset.halfWallpaper;
-    if (scene) ink.dataset.scene = settings.scene;
+    if (live) ink.dataset.scene = settings.scene;
     else delete ink.dataset.scene;
     if (image) { ink.dataset.image = ""; ink.style.backgroundImage = `url("${image}")`; }
     else { delete ink.dataset.image; ink.style.backgroundImage = "none"; }
     if (image !== currentImage || refresh || shaderSettingsChanged(previous, settings)) {
       currentImage = image;
-      disposeShader(); disposeShader = () => {};
-      if (settings.enabled && scene) disposeShader = mountScene(ink, settings);
-      else if (settings.enabled && settings.effect === "pixels") {
-        const color = settings.tint === "theme" ? getComputedStyle(parent).getPropertyValue("--primary").trim() || "#5e6ad2" : dark ? "#606acc" : "#5e6ad2";
-        disposeShader = mountShader(ink, image, color, settings);
-      }
+      disposeShader(); scene = null;
+      const read = (name: string, or: string) => getComputedStyle(parent).getPropertyValue(name).trim() || or;
+      const color = style === "characters" ? read("--foreground", dark ? "#eeeeee" : "#222222") : settings.tint === "theme" ? read("--primary", "#5e6ad2") : dark ? "#606acc" : "#5e6ad2";
+      let shader: Styled | null = null, mounted: Scene | null = null;
+      if (settings.enabled && live) scene = mounted = mountScene(ink, settings, () => shader?.frame());
+      if (settings.enabled && style !== "plain" && (!live || mounted)) shader = mountShader(ink, mounted?.canvas ?? image, color, { ...settings, style }, dark);
+      // Without WebGL the plain picture stays in view.
+      if (mounted && shader) { ink.dataset.styled = style; if (mounted.actors) ink.append(mounted.actors); shader.frame(); } else delete ink.dataset.styled;
+      if (image && shader && style === "characters") ink.style.backgroundImage = "none";
+      disposeShader = () => { shader?.dispose(); mounted?.dispose(); };
     }
   }
   update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); disposeShader(); layer.remove(); } };
+  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); layer.remove(); delete parent.dataset.engawaReading; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
 }
 
-function mountShader(parent: HTMLElement, imageUrl: string | null, color: string, settings: BackgroundSettings): () => void {
+interface Styled { frame(): void; dispose(): void }
+/** Draw a scene, an image or a pattern as dots or characters. Null when WebGL is unavailable. */
+function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | null, color: string, settings: BackgroundSettings, dark: boolean): Styled | null {
+  const drawn = source instanceof HTMLCanvasElement ? source : null, imageUrl = drawn ? null : source as string | null, characters = settings.style === "characters";
   const canvas = document.createElement("canvas");
   const gl = canvas.getContext("webgl2", { alpha:true, antialias:false, depth:false, stencil:false, premultipliedAlpha:true, preserveDrawingBuffer:false });
-  if (!gl) return () => {}; // Keep the source image/gradient when WebGL is unavailable.
+  if (!gl) return null; // Keep the source image/gradient when WebGL is unavailable.
   let disposed = false;
   let frame = 40000;
   let raf = 0;
@@ -127,9 +167,11 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
   let lastDraw: number | null = null;
   let visible = true;
   let lost = false;
-  let imageReady = imageUrl === null;
+  let imageReady = source === null;
   let image: HTMLImageElement | null = null;
   let texture: WebGLTexture | null = null;
+  let glyphs: WebGLTexture | null = null;
+  let frames = 0;
   let timeUniform: WebGLUniformLocation | null = null;
   let resolutionUniform: WebGLUniformLocation | null = null;
   let pixelRatioUniform: WebGLUniformLocation | null = null;
@@ -138,18 +180,19 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
   const buffer = gl.createBuffer();
   function releaseGl() {
     if (texture) gl!.deleteTexture(texture);
+    if (glyphs) gl!.deleteTexture(glyphs);
     if (buffer) gl!.deleteBuffer(buffer);
     if (program) gl!.deleteProgram(program);
     shaders.forEach(shader => gl!.deleteShader(shader));
   }
   try {
     if (!program || !buffer) throw new Error("WebGL allocation failed");
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, imageUrl ? ANIMATED_PHOTO_SHADER : DITHERING_SHADER]] as const) {
+    for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, characters ? CHARACTER_SHADER : source ? ANIMATED_PHOTO_SHADER : DITHERING_SHADER]] as const) {
       const shader = gl.createShader(type);
       if (!shader) throw new Error("Shader allocation failed");
       shaders.push(shader);
       const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.MEDIUM_FLOAT);
-      gl.shaderSource(shader, precision && precision.precision < 23 ? source.replace(/precision mediump float/g, "precision highp float") : source);
+      gl.shaderSource(shader, precision && precision.precision < 23 ? code.replace(/precision mediump float/g, "precision highp float") : code);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "Shader compile failed");
       gl.attachShader(program, shader);
@@ -164,7 +207,7 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
     const position = gl.getAttribLocation(program, "a_position");
     gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    const values: Record<string, number> = { u_originX:.5,u_originY:.5,u_worldWidth:0,u_worldHeight:0,u_fit:imageUrl ? (settings.fit === "cover" ? 2 : 1) : 0,u_scale:imageUrl ? 1 : 2,u_rotation:0,u_offsetX:0,u_offsetY:0,...patternUniforms(settings),u_pxSize:imageUrl ? 2 : 3,u_colorSteps:4 };
+    const values: Record<string, number> = { u_originX:.5,u_originY:.5,u_worldWidth:0,u_worldHeight:0,u_fit:source ? (drawn || settings.fit === "cover" ? 2 : 1) : 0,u_scale:source ? 1 : 2,u_rotation:0,u_offsetX:0,u_offsetY:0,...patternUniforms(settings),u_pxSize:source ? 2 : 3,u_colorSteps:4 };
     for (const [key, value] of Object.entries(values)) gl.uniform1f(gl.getUniformLocation(program, key), value);
     const probe = document.createElement("canvas"); probe.width = probe.height = 1;
     const ctx = probe.getContext("2d");
@@ -172,19 +215,29 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
     if (ctx) { ctx.fillStyle = color; ctx.fillRect(0,0,1,1); rgba = Array.from(ctx.getImageData(0,0,1,1).data).map(v=>v/255); }
     gl.uniform4fv(gl.getUniformLocation(program,"u_colorFront"),rgba);
     gl.uniform4f(gl.getUniformLocation(program,"u_colorBack"),0,0,0,0);
-    if (imageUrl) {
+    if (characters) {
+      gl.uniform4f(gl.getUniformLocation(program,"u_ink"),rgba[0]!,rgba[1]!,rgba[2]!,settings.characterColor === "text" ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(program,"u_dark"),dark ? 1 : 0); gl.uniform1f(gl.getUniformLocation(program,"u_backdrop"),settings.backdrop);
+      const ratio = Math.min(2, window.devicePixelRatio || 1), cell = CELL[settings.quality].map(side => Math.round(side * ratio)) as [number, number], sheet = drawGlyphs(settings.characters, cell);
+      gl.uniform2f(gl.getUniformLocation(program,"u_cell"),...cell); gl.uniform1f(gl.getUniformLocation(program,"u_count"),sheet.count); gl.uniform1i(gl.getUniformLocation(program,"u_glyphs"),1);
+      glyphs = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,glyphs);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet.canvas);
+      for (const [key, value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST]] as const) gl.texParameteri(gl.TEXTURE_2D,key,value);
+      gl.activeTexture(gl.TEXTURE0); canvas.dataset.characters = "";
+    } else if (source) {
       gl.uniform1i(gl.getUniformLocation(program,"u_originalColors"),1);
       gl.uniform1i(gl.getUniformLocation(program,"u_inverted"),0);
       gl.uniform4f(gl.getUniformLocation(program,"u_colorHighlight"),1,1,1,1);
     }
   } catch (error) {
     console.warn("Engawa: Capy shader unavailable", error);
-    releaseGl(); gl.getExtension("WEBGL_lose_context")?.loseContext(); return () => {};
+    releaseGl(); gl.getExtension("WEBGL_lose_context")?.loseContext(); return null;
   }
   parent.append(canvas);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const frameInterval = 1000 / settings.fps;
-  const animates = shaderAnimates(settings, imageUrl);
+  // A live scene sets the pace itself, and still text only needs one frame.
+  const animates = !drawn && (characters ? isAnimatedImage(imageUrl) : shaderAnimates(settings, imageUrl));
   let player: FramePlayer | null = null;
   const loading = new AbortController();
   function draw(now = performance.now()): void {
@@ -215,14 +268,16 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
     }
   }
   function resize() {
-    const {width,height} = parent.getBoundingClientRect();
+    const {clientWidth: width, clientHeight: height} = canvas;
     if (disposed || lost || width <= 0 || height <= 0) return;
-    const size = canvasSize(width, height, settings.quality, Boolean(imageUrl));
+    // Dots made from a live scene are finer than its pixels, so they shade instead of repeating them.
+    const ratio = Math.min(2, window.devicePixelRatio || 1), quality = drawn && settings.quality !== "sharp" ? ({ performance: "balanced", balanced: "sharp" } as const)[settings.quality] : settings.quality;
+    const size = characters ? { width: Math.round(width * ratio), height: Math.round(height * ratio) } : canvasSize(width, height, quality, Boolean(source));
     canvas.width = size.width; canvas.height = size.height;
     gl!.viewport(0,0,canvas.width,canvas.height);
     gl!.useProgram(program);
     gl!.uniform2f(resolutionUniform,canvas.width,canvas.height);
-    gl!.uniform1f(pixelRatioUniform,Math.max(1 / (imageUrl ? 2 : 3),canvas.width/width));
+    gl!.uniform1f(pixelRatioUniform,Math.max(1 / (source ? 2 : 3),canvas.width/width));
     draw();
   }
   function upload(source: TexImageSource): void {
@@ -236,6 +291,7 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
     upload(source);
     gl!.useProgram(program); gl!.uniform1i(gl!.getUniformLocation(program!,"u_image"),0);
     gl!.uniform1f(gl!.getUniformLocation(program!,"u_imageAspectRatio"),width/height);
+    if (characters) gl!.uniform2f(gl!.getUniformLocation(program!,"u_range"),...lightRange(source as CanvasImageSource));
     imageReady = true; resize(); schedule();
   }
   function loadStill(url: string): void {
@@ -261,16 +317,25 @@ function mountShader(parent: HTMLElement, imageUrl: string | null, color: string
   // A context loss falls back to the original image/gradient. A plugin reload
   // or appearance change retries with a fresh context.
   canvas.addEventListener("webglcontextlost",onLost);
-  const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(parent);
+  const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
   const intersection = new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;schedule();}); intersection.observe(parent);
   document.addEventListener("visibilitychange",schedule); reduced.addEventListener("change",schedule);
   resize(); schedule();
-  return () => {
+  /** Copy the scene's latest picture into the style. */
+  function drawScene(): void {
+    if (!drawn || disposed || lost || !drawn.width) return;
+    if (!texture) { useTexture(drawn, drawn.width, drawn.height); return; }
+    gl!.useProgram(program); gl!.uniform1f(gl!.getUniformLocation(program!,"u_imageAspectRatio"),drawn.width/drawn.height);
+    // The light changes slowly, so measuring it now and then is enough.
+    if (characters && ++frames % 40 === 0) gl!.uniform2f(gl!.getUniformLocation(program!,"u_range"),...lightRange(drawn));
+    frame += reduced.matches ? 0 : 62; upload(drawn); draw();
+  }
+  return { frame: drawScene, dispose() {
     if (disposed) return; disposed = true; cancelAnimationFrame(raf);
     resizeObserver.disconnect(); intersection.disconnect(); document.removeEventListener("visibilitychange",schedule); reduced.removeEventListener("change",schedule);
     canvas.removeEventListener("webglcontextlost",onLost);
     if (image) { image.onload = null; image.onerror = null; image.src = ""; }
     loading.abort(); player?.dispose(); player = null;
     releaseGl(); gl!.getExtension("WEBGL_lose_context")?.loseContext(); canvas.remove();
-  };
+  } };
 }

@@ -1,20 +1,18 @@
 # Engawa
 
-Living pixel scenery for BB, with a small cat that strolls through it. An *engawa*
+Living pixel scenery for BB, with a small cat, or a whole farm, that strolls through it. An *engawa*
 is the veranda of a Japanese house, where you sit and look out at the garden.
 
 A fork of [Aura](https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/aura)
-by Mateo Cerquetella (MIT). Everything Aura does is still here:
-personal PNG/JPG and animated GIF backgrounds, Capy's animated dithering effect, six saved
-slots, and an optional GitHub activity overview for BB. Open **Settings → Engawa**,
-or **+ → Actions → Engawa** in a thread panel.
+by Mateo Cerquetella (MIT). Aura's personal PNG/JPG and animated GIF backgrounds,
+Capy's animated dithering, six saved looks and the optional GitHub activity overview
+are still here. Open the palette icon in a thread's right panel, or **Settings → Engawa**.
 
 ## Activity overview
 
 Turn on **Activity overview** in **Settings → Engawa** to show a compact overview
-below the native New thread composer. It is off by default and saves immediately,
-without applying or discarding your background draft. This preference stays
-global when switching slots or resetting a background. Composer centering stays
+below the native New thread composer. It is off by default. This preference stays
+global when switching looks or resetting a background. Composer centering stays
 active with the overview or wallpaper disabled; short windows and long drafts
 remain scrollable. On phones the native composer stays pinned to the bottom of
 the screen, with recent threads scrolling above it and the overview below the
@@ -53,79 +51,57 @@ The heatmap scrolls inside its own keyboard-accessible region on narrow screens.
 
 ## Use Engawa
 
-**On this device** (top of Settings → Engawa) picks what this browser or app shows:
-the shared background, one of your saved slots, or **Off** for the plain BB
-theme. It is stored locally, so your Mac can show slot 1 while another machine
-shows slot 3 or no wallpaper at all. Everything else stays shared on the BB server.
+Changes save by themselves. The picture at the top of the editor shows them first.
 
-**Palette on this device** does the same for BB's palette (Settings → Appearance →
-Palette), which is otherwise one setting for the whole server. Pick **BB default**,
-a custom palette or a plugin palette for this browser or app only; **Shared** follows
-BB again. Light, Dark or System still comes from Settings → Appearance.
+**Scene**
+- **Show in** picks where a scene applies: everywhere, this project or this chat.
+  The chat wins, then its project, then everywhere else.
+- Pick a built-in scene, describe your own, use an image, or go plain. The chips
+  above the prompt fill it in for you. A prompt can also ask for animals, a
+  drawing style, faded edges, a scroll effect or a reading area.
+- The BB server runs its signed-in Claude Code CLI with no tools, so the prompt
+  (and the current scene or character, when you change one) is sent to Claude and
+  uses that account. Claude returns a checked recipe of shapes, colors and
+  weather, never code or an image: it can arrange what Engawa knows how to draw.
+- Scenes follow this computer's clock with fixed hours: dawn around 5:00-8:00,
+  dusk around 17:30-20:00. They do not track seasons or your location.
+- **Save this look** keeps up to six looks, each with its own image.
+- PNG and JPG up to 32 MB are resized to fit the 2 MB stored-image limit. GIFs up
+  to 8 MB and 4,096 px per side are stored as they are.
 
-In **Settings → Engawa**, use **Half wallpaper on New thread**:
+**Animals**
+- Up to eight at once: cat, dog, puppy, rabbit, hamster, cow, sheep, monkey, robot,
+  fox, duck, penguin, panda, pig, frog, capybara and deer, most in several colors.
+- **Add your own** opens a prompt that is already filled in. Your characters are
+  built from the same parts as the others, and up to 24 are kept.
+- Click an animal to poke it, or drag it and toss it. Trees, houses, lanterns,
+  clouds, the sun, the moon and the ground answer clicks too. Each answer is
+  random. Only bare wallpaper responds, never text or controls. No sounds or scores.
 
-- **On:** the wallpaper appears in the upper half and fades out at the midpoint.
-- **Off:** New thread shows the full wallpaper.
-- Chats always show the full wallpaper in their margins, with readable message
-  and table backgrounds. There is no dimmer button in the composer.
+**Style**
+- **Pixels**, **Dots** (Capy's dithering) or **Characters**, for scenes and images.
+  Characters have ready-made sets, or type your own. Animals stay as pixels in
+  Characters so you can still see them.
+- **Faded edge** and its length, pixel size and strength.
 
-Select **Apply background** to save the setting.
+**Reading area**
+- What sits behind your messages: a solid page, a tint, frosted glass or nothing.
+  The composer always keeps some frost, so messages do not show through it.
 
-- **Top bar background** is off by default, so BB's top bar stays clean and the
-  wallpaper starts below it. Turn it on to continue the wallpaper behind the
-  top bar. This preference is global and survives slot switches and reset.
+**Motion**
+- Turn reactions off, or choose what happens when you scroll a chat.
+- With Reduce Motion on, the scene holds still and the sky updates once a minute.
 
-- Use **Describe your background** to paint a scene from a prompt, up to 400
-  characters. Press **Paint scene**, or Cmd/Ctrl+Enter. The BB server runs its
-  signed-in Claude Code CLI with no tools, so the prompt (and the current scene,
-  when you are changing one) is sent to Claude and uses that account. Claude
-  returns a validated recipe of shapes, colors and weather, never code or an
-  image: it can arrange what Engawa knows how to draw, not arbitrary pictures.
-- Pick a **theme** for one thread, one project, or everywhere else (the default):
-  use the mountain button in a thread's header, or **Theme for** in Settings →
-  Engawa. The thread wins, then its project, then the default. Themes are the
-  built-in scenes, your saved slots, or **Plain**. To use a painted scene or an
-  image for one project, save it to a slot first. Themes are shared by every
-  device on the server; **Off** in "On this device" still hides everything here.
-- Click the scene to play: pet the cat, click the grass to call it, tap flowers,
-  clouds, the sun or the moon. Only bare wallpaper responds, never text or
-  controls. There are no sounds, scores or reminders.
-- Or choose a **Scene**: one of six built in, or **Your prompt**.
-  Scenes follow this computer's clock using fixed hours: dawn around 5:00-8:00,
-  dusk around 17:30-20:00. A small cat strolls along the hill between rests beside
-  the text column, trots across behind it, and naps between walks at night. Scenes do not track seasons or your location. **Render
-  quality** sets the pixel size and **Scene visibility** its strength. Your image
-  is kept and returns when you pick **None**. With Reduce Motion on, the scene
-  holds still and the sky updates once a minute.
-- Choose or drop a PNG/JPG (up to 32 MB). Large images are resized automatically
-  to fit the 2 MB stored-image limit. The preview shows the result before saving.
-- Or choose an animated GIF (up to 8 MB and 4,096 px per side). GIFs are stored as uploaded — resizing
-  would drop their animation — and play frame by frame through Capy dithering.
-  With **No texture**, the browser plays the GIF directly.
-- Adjust image visibility (0–100%), half-wallpaper mode, fit, and Capy dithering.
-  The half-wallpaper setting affects New thread only. Photo dithering now animates with a gentle threshold wave.
-- Without an image, choose a **Pattern**: Drifting noise (the default), Warp,
-  Falling dots, Sine wave, Ripple, Swirl or Lit sphere. With an image, choose its
-  **Texture motion**: Wave (the default), Ripple, Diagonal drift, Shimmer or Still.
-- Choose a **Dither**: Grain, or a 2×2, 4×4 or 8×8 (the default) ordered grid.
-- Choose **Animation speed** (15/30/60 FPS) and **Render quality**
-  (Performance/Balanced/Sharp). Higher settings use more GPU; saved slots retain them.
-- Select **Apply background** to apply the current draft.
-- Choose a slot, enter a name, and select **Save slot** to save and apply the draft.
-  Occupied slots have an explicit **Replace slot** button. Each slot keeps its
-  image and appearance independently; click its card to switch immediately.
-- **New thread screen only** hides Engawa inside existing conversations. Apply it
-  to save. This scope, the Top bar background preference, and the Enabled
-  preference remain global when switching slots.
-- **Clear** removes a saved slot without removing the currently displayed image.
-  **Reset to default** restores the noise effect while keeping your saved slots
-  and global scope/enabled preferences.
+**More**
+- New thread screen only, half height on New thread, top bar background, activity
+  overview and reset. These stay the same when you switch looks.
+- **On this device** shows a saved look, or nothing, in this browser or app only.
+  **BB palette on this device** does the same for BB's palette, which is
+  otherwise one setting for the whole server.
 
-Settings and slots are shared across this BB server and its remote clients.
-The current window updates immediately; other windows refresh on focus or within
-15 seconds. Images stay in plugin-owned SQLite and are served through a
-BB-authenticated image route. Images are not sent to Capy or included in prompts.
+Settings are shared across this BB server and its remote clients. Other windows
+refresh on focus or within 15 seconds. Images stay in plugin-owned SQLite, are served
+through a BB-authenticated route, and are never sent to Capy or included in prompts.
 
 ## Install
 
@@ -155,17 +131,17 @@ bb engawa disable
 bb engawa reset
 ```
 
-Use the settings UI to upload and save slots. CLI output contains metadata,
+Slots are the saved looks. Use the editor to upload images and save looks. CLI output contains metadata,
 never image bytes.
 
 ## Reading and composing
 
-Existing conversations have an opaque, theme-colored reading column. Background
-images remain undimmed in the side margins all the way to the bottom, including
-beside the composer, never directly behind message text.
-Wide Markdown tables get an opaque backing across their entire width, including
-where they extend beyond the normal reading column.
-Half-wallpaper mode applies only to the New thread screen.
+Existing conversations have an opaque, theme-colored reading column unless you
+choose another **Reading area**. The background stays visible in the side margins
+all the way to the bottom, including beside the composer.
+Wide Markdown tables get a backing across their entire width, including where they
+extend beyond the normal reading column.
+Half height applies only to the New thread screen.
 On screens 768px and wider the New thread composer stays centered, with the
 optional overview below it. Below that breakpoint Engawa leaves BB's compact
 layout untouched: the composer stays pinned to the bottom of the screen for
@@ -195,9 +171,7 @@ npm run check
 
 Unit tests cover atomic apply/rejection, six-slot persistence and replacement,
 global scope/overview preferences across switches, deletion/reset, legacy settings, and DOM cleanup
-when switching to New thread only. The opt-in live browser test additionally
-checks real uploads, slot switching, and the scope toggle while preserving the
-user's active image and saved slots.
+when switching to New thread only.
 Activity tests cover UTC date ranges, gaps/ties/streaks, actual response parsing,
 auth/source failures, scoped queries, discovery bounds, cache expiry/coalescing,
 late responses, retry and disabled/empty/unavailable states. The component tests

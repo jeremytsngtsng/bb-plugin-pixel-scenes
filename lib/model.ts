@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { avatarSchema, companionSchema, MAX_COMPANIONS } from "./avatars.ts";
 import { BUILT_INS, RECIPE_CHARS, type BuiltIn } from "./recipe.ts";
 
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -17,6 +18,10 @@ export const SCENES = ["none", ...BUILT_INS, "custom"] as const;
 export const SLOT_THEMES = ["slot:1", "slot:2", "slot:3", "slot:4", "slot:5", "slot:6"] as const;
 export const themeSchema = z.enum([...BUILT_INS, ...SLOT_THEMES, "off"]);
 export type Theme = z.infer<typeof themeSchema>;
+export const STYLES = ["plain", "dots", "characters"] as const;
+export const EDGES = ["none", "bottom", "top", "sides", "all"] as const;
+export const SCROLLS = ["still", "parallax", "fade", "breeze"] as const;
+export const READINGS = ["solid", "tinted", "glass", "clear"] as const;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
 // Stored settings may come from a newer Engawa build (for example after a user
 // downgrades, or an older published release reads data written by this one).
@@ -28,11 +33,23 @@ export const settingsSchema = z.object({
   topbarBackground: z.boolean().default(false),
   activityOverview: z.boolean().default(false),
   // A scene replaces the image or pattern while selected; the image is kept.
-  scene: z.enum(SCENES).default("none"),
+  scene: z.enum(SCENES).default("flower-meadow"),
   // JSON text, so unchanged settings compare equal and never remount a scene.
   recipe: z.string().max(RECIPE_CHARS).default(""),
   sceneOpacity: z.number().min(0).max(1).default(1),
-  effect: z.enum(["pixels", "none"]),
+  // How the scene or image is drawn: as it is, as dithered dots, or as text.
+  style: z.enum(STYLES).default("plain"),
+  characters: z.string().max(40).default(" .:-=+*#%@"),
+  characterColor: z.enum(["picture", "text"]).default("picture"),
+  backdrop: z.number().min(0).max(1).default(.3),
+  edge: z.enum(EDGES).default("none"),
+  scroll: z.enum(SCROLLS).default("still"),
+  reading: z.enum(READINGS).default("solid"),
+  readingOpacity: z.number().min(0).max(1).default(.7),
+  readingBlur: z.number().min(0).max(40).default(16),
+  // Null keeps the animals each scene comes with.
+  animals: z.array(companionSchema).max(MAX_COMPANIONS).nullable().default(null),
+  interactive: z.boolean().default(true),
   pattern: z.enum(PATTERNS).default("noise"),
   dither: z.enum(DITHERS).default("8x8"),
   photoMotion: z.enum(PHOTO_MOTIONS).default("wave"),
@@ -46,9 +63,13 @@ export const settingsSchema = z.object({
 });
 export type BackgroundSettings = z.infer<typeof settingsSchema>;
 export const defaults: BackgroundSettings = {
-  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, scene: "none", recipe: "", sceneOpacity: 1, effect: "pixels", pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
+  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, interactive: true,
+  scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, edge: "none", scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16,
+  pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
   imageOpacity: 0.7, fit: "cover", fade: 0.35,
 };
+// These belong to the whole app, so switching looks never changes them.
+export const appWide = ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive }: BackgroundSettings) => ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive });
 export const imageInfoSchema = z.object({
   version: z.string().regex(/^[a-f0-9]{24}$/), name: z.string().max(160),
   mime: z.enum(["image/png", "image/jpeg", "image/gif"]), bytes: z.number().int().min(1).max(MAX_GIF_BYTES),
@@ -64,10 +85,13 @@ export const setThemeSchema = z.object({
   theme: themeSchema.nullable(),
 }).strict().refine(value => value.scope === "default" ? value.id === null && value.theme !== null && value.theme !== "off" : value.id !== null, "Choose a theme and where it applies.");
 export type SetTheme = z.infer<typeof setThemeSchema>;
+export const MAX_AVATARS = 24;
+export const savedAvatarSchema = z.object({ id: z.number().int().positive(), look: avatarSchema });
 export const snapshotSchema = z.object({
   settings: settingsSchema, image: imageInfoSchema.nullable(),
   slots: z.array(slotSchema).max(SLOT_COUNT), activeSlot: slotNumberSchema.nullable(),
   themes: z.object({ thread: themeMap, project: themeMap }).optional(),
+  avatars: z.array(savedAvatarSchema).optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const uploadSchema = z.object({
@@ -111,12 +135,11 @@ export function writeDeviceChoice(choice: DeviceChoice): void {
     else globalThis.localStorage?.setItem(DEVICE_KEY, String(choice));
   } catch { /* Storage unavailable: stay on the shared background. */ }
 }
-/** One saved slot's look, keeping the settings that belong to the whole app. */
+/** One saved slot's look, with the app-wide settings in place. */
 function withSlot(snapshot: Snapshot, number: number): Snapshot | null {
   const saved = snapshot.slots.find(slot => slot.slot === number);
   if (!saved) return null;
-  const { enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview } = snapshot.settings;
-  return { ...snapshot, settings: { ...saved.settings, enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview }, image: saved.image };
+  return { ...snapshot, settings: { ...saved.settings, ...appWide(snapshot.settings) }, image: saved.image };
 }
 const turnedOff = (snapshot: Snapshot): Snapshot => ({ ...snapshot, settings: { ...snapshot.settings, enabled: false } });
 export function forDevice(snapshot: Snapshot, choice: DeviceChoice): Snapshot {
