@@ -30,7 +30,7 @@ void main() {
   vec2 point = vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y), cell = floor(point / u_cell), inside = fract(point / u_cell), middle = (cell + .5) * u_cell, off = u_cell * .25;
   vec4 color = (picture(middle + off) + picture(middle - off) + picture(middle + vec2(off.x, -off.y)) + picture(middle + vec2(-off.x, off.y))) * .25;
   float light = clamp((dot(color.rgb, vec3(.2126, .7152, .0722)) - u_range.x) / max(.05, u_range.y - u_range.x), 0., 1.);
-  float index = min(u_count - 1., floor((u_dark > .5 ? light : 1. - light) * u_count));
+  float index = clamp(floor((u_dark > .5 ? light : 1. - light) * u_count), min(1., u_count - 1.), u_count - 1.);
   float glyph = texture(u_glyphs, vec2((index + inside.x) / u_count, inside.y)).a;
   vec3 tint = mix(u_dark > .5 ? min(vec3(1.), color.rgb * 1.7 + .12) : color.rgb * .72, u_ink.rgb, u_ink.a);
   fragColor = (vec4(tint, 1.) * glyph + vec4(color.rgb, 1.) * u_backdrop * (1. - glyph)) * color.a;

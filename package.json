@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-engawa",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Living pixel scenery with pets you can poke and toss, personal backgrounds and an optional GitHub activity overview for BB. A fork of Aura.",
   "license": "MIT",
   "type": "module",

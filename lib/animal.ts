@@ -101,7 +101,7 @@ export function paintAnimal(ctx: Ctx, animal: Animal, ground: (x: number) => num
   // Paws follow the hill; the head and a standing body stay level.
   const level = ground(cx), mid = LEFT + Math.round(BODY[body][0]!.length / 2);
   const drop = (x: number) => flying || hovering ? 0 : Math.max(-3, Math.min(4, ground(cx + (Math.round(x) - mid) * facing) - level));
-  const art: (Rgb | undefined)[] = [], put = (x: number, y: number, tint: Rgb) => { const at = Math.round(y) * W + Math.round(x); if (x >= 0 && x < W && y >= 0 && y < H) art[at] = tint; };
+  const art = new Array<Rgb | undefined>(W * H).fill(undefined), put = (x: number, y: number, tint: Rgb) => { const at = Math.round(y) * W + Math.round(x); if (x >= 0 && x < W && y >= 0 && y < H) art[at] = tint; };
   const box = (x: number, y: number, w: number, h: number, tint: Rgb) => { for (let row = 0; row < h; row++) for (let at = 0; at < w; at++) put(x + at, y + row, tint); };
   const stamp = (rows: Art, x0: number, y0: number, tint: (letter: string, x: number, y: number) => Rgb, flip = false) => rows.forEach((row, y) => [...row].forEach((letter, x) => { if (letter !== ".") put(x0 + (flip ? row.length - 1 - x : x), y0 + y, tint(letter, x, y)); }));
   const onBody = (letter: string, x: number, y: number): Rgb => {
@@ -213,7 +213,7 @@ export function paintAnimal(ctx: Ctx, animal: Animal, ground: (x: number) => num
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const tint = art[y * W + x];
     if (tint) plot(css(tint), x, y);
-    else if ((up || over || y <= FLOOR + drop(x)) && ((x > 0 && art[y * W + x - 1]) || art[y * W + x + 1] || art[(y - 1) * W + x] || art[(y + 1) * W + x])) plot(edge, x, y);
+    else if (((x > 0 && art[y * W + x - 1]) || art[y * W + x + 1] || (y > 0 && art[(y - 1) * W + x]) || (y < H - 1 && art[(y + 1) * W + x])) && (up || over || y <= FLOOR + drop(x))) plot(edge, x, y);
   }
   animal.box = seen;
   const z = (i: number) => { const x = cx + facing * (12 + i * 4), y = seen.top - 2 - i * 7, tint = `rgb(232 236 255 / ${.9 - i * .2})`; dot(ctx, tint, x, y, 4); dot(ctx, tint, x + 2, y + 1); dot(ctx, tint, x + 1, y + 2); dot(ctx, tint, x, y + 3, 4); };

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3 - 2026-12-29
+
+- Characters now fill the darkest sky, up to the top edge.
+- Pets need much less processor time to draw; they look the same.
+
 ## 0.5.2 - 2026-12-29
 
 - Fix Characters showing the plain pixel scene on real graphics cards.
