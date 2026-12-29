@@ -87,13 +87,19 @@ Changes save by themselves. The picture at the top of the editor shows them firs
 
 **Reading area**
 - What sits behind your messages: a solid page, a tint, frosted glass, liquid
-  glass or nothing. Liquid glass bends the scene at its edges in Chromium browsers and
-  the desktop app; other browsers show it without the bend.
+  glass or nothing. Liquid glass bends the scene at its edges (your own images and
+  patterns stay straight).
   The page can fade from any side, all edges or as a circle, or inverted. Only the
-  page fades: words, code and tables stay solid.
+  page fades: words and tables stay solid.
+- With a whole tinted or glass page, the message box, cards, code and bubbles are
+  glass too. When the page fades or is transparent, they stay solid.
   The composer always keeps some frost, so messages do not show through it.
 
 **Motion**
+- **Automatic** draws about 8 frames a second, and saves power while the computer is
+  unplugged. **Battery saver** always does: about 2 frames a second, and none when BB
+  is not the active window. **Off** shows one still picture. Browsers that do not
+  report the battery (Safari, Firefox) count as plugged in.
 - Turn reactions off, or choose what happens when you scroll a chat.
 - With Reduce Motion on, the scene holds still and the sky updates once a minute.
 

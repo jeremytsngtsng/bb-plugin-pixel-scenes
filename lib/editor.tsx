@@ -23,6 +23,7 @@ const SCROLL: Options<Settings["scroll"]> = [["still", "Still", "Stays put"], ["
 const SIZE: Options<Settings["quality"]> = [["sharp", "Fine"], ["balanced", "Medium"], ["performance", "Coarse"]];
 const DITHER: Options<Settings["dither"]> = [["random", "Grain"], ["2x2", "2×2"], ["4x4", "4×4"], ["8x8", "8×8"]];
 const PATTERN: Options<Settings["pattern"]> = [["noise", "Drifting noise"], ["warp", "Warp"], ["dots", "Falling dots"], ["wave", "Sine wave"], ["ripple", "Ripple"], ["swirl", "Swirl"], ["sphere", "Lit sphere"]];
+const MOTION: Options<Settings["motion"]> = [["auto", "Automatic", "Saves power while unplugged"], ["full", "Full", "Always lively"], ["saver", "Battery saver", "Slower, rests when you leave"], ["off", "Off", "One still picture"]];
 const SHIMMER: Options<Settings["photoMotion"]> = [["wave", "Wave"], ["ripple", "Ripple"], ["drift", "Diagonal drift"], ["shimmer", "Shimmer"], ["still", "Still"]];
 const SCENE_IDEAS = [
   ["Rainy village", "A rainy mountain village with glowing lanterns, two shiba dogs and a calico cat"],
@@ -249,14 +250,15 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
     {settings.reading === "glass" && <Slide label="Blur" max={40} unit="px" value={settings.readingBlur} onChange={readingBlur => change({ readingBlur })} />}
     {settings.reading === "liquid" && <Slide label="Frost" value={settings.readingBlur / 40} onChange={frost => change({ readingBlur: frost * 40 })} />}
     {settings.reading !== "solid" && <Fade label={settings.reading === "clear" ? "Where it is transparent" : "Fade the page out"} none={settings.reading === "clear" ? "Everywhere" : "None"} edge={settings.readingEdge} inverted={settings.readingInverted} fade={settings.readingFade} onChange={({ edge: readingEdge = settings.readingEdge, inverted: readingInverted = settings.readingInverted, fade: readingFade = settings.readingFade }) => change({ readingEdge, readingInverted, readingFade })} />}
-    {settings.reading !== "solid" && <p className="engawa-note">Only the page changes. Words, code and tables stay solid.</p>}
+    {settings.reading !== "solid" && <p className="engawa-note">Words and tables stay solid. Cards and the message box turn to glass with the page, but not when the page fades or is transparent.</p>}
   </>;
   const motionTab = <>
+    <Pick label="Motion" cards value={settings.motion} options={MOTION} onChange={motion => change({ motion })} />
     <Switch label="Pets and things react" help="Click, drag and toss them. Each answer is random." checked={settings.interactive} onChange={interactive => change({ interactive })} />
     <Pick label="When you scroll a chat" cards value={settings.scroll} options={SCROLL} onChange={scroll => change({ scroll })} />
     {style === "dots" && (live || own) && <Choose label="Dot movement" value={settings.photoMotion} options={SHIMMER} onChange={photoMotion => change({ photoMotion })} />}
     {!live && (!own || style === "dots" || isAnimatedImage(own)) && <Pick label="Frames per second" value={String(settings.fps) as "15" | "30" | "60"} options={[["15", "15"], ["30", "30"], ["60", "60"]]} onChange={fps => change({ fps: Number(fps) as Settings["fps"] })} />}
-    <p className="engawa-note">With “Reduce motion” on in your system settings, the scene holds still.</p>
+    <p className="engawa-note">Battery saver draws about 2 frames a second and stops when BB is not the active window. The sky keeps following the clock, also when motion is off. “Reduce motion” in your system settings turns motion off too.</p>
   </>;
   const moreTab = <>
     <Switch label="New thread screen only" help="Keep existing chats plain." checked={settings.newThreadOnly} onChange={newThreadOnly => change({ newThreadOnly })} />

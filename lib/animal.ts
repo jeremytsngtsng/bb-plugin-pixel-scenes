@@ -205,15 +205,18 @@ export function paintAnimal(ctx: Ctx, animal: Animal, ground: (x: number) => num
   // Height above the ground: hover, hop, jump, spin or toss.
   const bounce = mood === "love" && left > 16 ? [2, 4, 4, 2][left % 4]! : mood === "jump" || mood === "spin" ? Math.round(Math.abs(Math.sin(left / 14 * Math.PI * (mood === "jump" ? 2 : 1))) * (mood === "jump" ? 11 : 8)) : mood === "startle" && left > 4 ? 4 : 0;
   const up = Math.round(animal.lift) + hop + bounce + (hovering && !flying ? 5 + Math.round(Math.sin(beat / 6) * 1.5) : 0), turn = mood === "spin" ? (Math.floor(left / 2) % 2 ? 1 : -1) * facing : facing, over = mood === "roll" && left > 3 && left < 24;
-  const wiggle = over ? Math.round(Math.sin(left * 1.3)) : 0, bottom = level - up, edge = css(mix(ink, dusk(coat), .15)), shade = `rgb(20 30 50 / ${(.12 + light.day * .12) / (1 + up / 10)})`, span = BODY[body][0]!.length;
+  const wiggle = over ? Math.round(Math.sin(left * 1.3)) : 0, bottom = level - up, edge = mix(ink, dusk(coat), .15), shade = `rgb(20 30 50 / ${(.12 + light.day * .12) / (1 + up / 10)})`, span = BODY[body][0]!.length;
   for (let x = LEFT; x < LEFT + span; x++) { const at = cx + (x - mid) * turn; dot(ctx, shade, at, ground(at) + 1); }
   const crown = Math.floor(art.findIndex(Boolean) / W); // Upside down, the top of the head touches the ground.
   const seen = { left: 999, right: -999, top: 999, bottom: -999 };
-  const plot = (tint: string, x: number, y: number) => { const at = cx + wiggle + (x - mid) * turn, down = bottom + (over ? crown - y : y - FLOOR); dot(ctx, tint, at, down); seen.left = Math.min(seen.left, at); seen.right = Math.max(seen.right, at); seen.top = Math.min(seen.top, down); seen.bottom = Math.max(seen.bottom, down); };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const tint = art[y * W + x];
-    if (tint) plot(css(tint), x, y);
-    else if (((x > 0 && art[y * W + x - 1]) || art[y * W + x + 1] || (y > 0 && art[(y - 1) * W + x]) || (y < H - 1 && art[(y + 1) * W + x])) && (up || over || y <= FLOOR + drop(x))) plot(edge, x, y);
+  const plot = (tint: string, x: number, y: number, wide: number) => { const at = cx + wiggle + (turn > 0 ? x - mid : mid - x - wide + 1), down = bottom + (over ? crown - y : y - FLOOR); dot(ctx, tint, at, down, wide); seen.left = Math.min(seen.left, at); seen.right = Math.max(seen.right, at + wide - 1); seen.top = Math.min(seen.top, down); seen.bottom = Math.max(seen.bottom, down); };
+  const at = (x: number, y: number): Rgb | undefined => art[y * W + x] ?? (((x > 0 && art[y * W + x - 1]) || art[y * W + x + 1] || (y > 0 && art[(y - 1) * W + x]) || (y < H - 1 && art[(y + 1) * W + x])) && (up || over || y <= FLOOR + drop(x)) ? edge : undefined);
+  // Neighbors of one color are drawn as one strip.
+  for (let y = 0; y < H; y++) for (let x = 0, end = 0; x < W; x = end) {
+    const tint = at(x, y); end = x + 1;
+    if (!tint) continue;
+    while (end < W && at(end, y) === tint) end++;
+    plot(css(tint), x, y, end - x);
   }
   animal.box = seen;
   const z = (i: number) => { const x = cx + facing * (12 + i * 4), y = seen.top - 2 - i * 7, tint = `rgb(232 236 255 / ${.9 - i * .2})`; dot(ctx, tint, x, y, 4); dot(ctx, tint, x + 2, y + 1); dot(ctx, tint, x + 1, y + 2); dot(ctx, tint, x, y + 3, 4); };

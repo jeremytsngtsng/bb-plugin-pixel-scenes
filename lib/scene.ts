@@ -1,5 +1,6 @@
 import { airborne, callAnimal, fallAnimal, newAnimal, paintAnimal, pick, pokeAnimal, stepAnimal, type Animal, type Range, type Reaction } from "./animal.ts";
 import { castOf, type Avatar } from "./avatars.ts";
+import { watchPace } from "./pace.ts";
 import { BUILT_IN, parseRecipe, type Recipe } from "./recipe.ts";
 import type { BackgroundSettings } from "./model.ts";
 import { css, dot, hex, lightAt, mix, noise, puffs, ramp, sheet, type Ctx, type Light, type Rgb } from "./paint.ts";
@@ -7,11 +8,14 @@ import { css, dot, hex, lightAt, mix, noise, puffs, ramp, sheet, type Ctx, type 
 // CSS pixels per scene pixel.
 const PIXEL: Record<BackgroundSettings["quality"], number> = { performance: 5, balanced: 4, sharp: 3 };
 const FRAME_MS = 125;
+const SAVER_MS = 400;
 // A held or falling animal moves smoothly; everything else keeps the slow pixel-film pace.
 const FAST_MS = 32;
 const MINUTE_MS = 60_000;
 // BB's centered reading column. Animals rest in the margins beside it.
 const COLUMN = 760;
+// How far in from its edge liquid glass bends the picture, in CSS pixels.
+const RIM = 34;
 const WHITE: Rgb = [255, 255, 255];
 
 type Frame = Readonly<{ w: number; h: number }>;
@@ -286,6 +290,8 @@ export interface Scene {
   actors: HTMLCanvasElement | null;
   /** `away` runs from 0 at the newest message to 1 far up; `speed` is the scroll since the last call, in screens. */
   scroll(away: number, speed: number): void;
+  /** Where a pane of liquid glass begins and ends, in CSS pixels from the left. */
+  bend(pane: readonly [left: number, right: number] | null): void;
   dispose(): void;
 }
 /** Live pixel scene, lit by this computer's local clock. `onFrame` runs after every drawn frame. */
@@ -295,17 +301,28 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   const ctx = context, recipe = recipeFor(settings), looks: Avatar[] = castOf(settings.animals ?? recipe.animals);
   const actors = settings.style === "characters" ? document.createElement("canvas") : null, stage = actors?.getContext("2d") ?? ctx;
   parent.append(canvas); if (actors) { actors.className = "engawa-actors"; parent.append(actors); }
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const pace = watchPace(() => settings.motion, () => schedule());
   const panel = parent.closest(".engawa-capy-layer")?.parentElement ?? parent;
   let cast: Animal[] = [], ranges: Range[] = [], sparks: Spark[] = [], rustle = { x: 0, at: -99 }, squash: { x: number; at: number } = { x: 0, at: -99 };
-  let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setInterval> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
+  let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setTimeout> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
   let tick = 1; // The first frame, and the only reduced-motion pose, has open eyes.
+  let pixel = 1, pane: readonly [left: number, right: number] | null = null, copy: Ctx | null = null;
   let pointer: number | null = null, away = 0, gust = 0, wind = 0, queued = 0;
   let held: { animal: Animal; id: number; moved: boolean; from: readonly [number, number]; x: number; y: number; trail: { x: number; y: number; at: number }[] } | null = null, grabbed = false;
 
   // Scrolling up looks up: near layers sink faster than far ones.
   const sink = (share: number) => frame ? Math.round(away * share * frame.h) : 0;
   const ground = (x: number) => hill(frame!, x) + sink(.2);
+  /** The rim of thick glass shows what lies further in: strongest at the edge, nothing past RIM. */
+  function bendRim({ w, h }: Frame): void {
+    const rim = Math.round(RIM / pixel), left = Math.round((pane?.[0] ?? 0) / pixel), right = Math.round((pane?.[1] ?? 0) / pixel);
+    if (right - left < rim * 5) return;
+    copy ??= sheet(w, h); copy.drawImage(canvas, 0, 0);
+    const from = (i: number) => i + Math.round(1.5 * rim * (1 - i / rim) ** 2);
+    for (let i = 0; i < rim; i++) { ctx.drawImage(copy.canvas, left + from(i), 0, 1, h, left + i, 0, 1, h); ctx.drawImage(copy.canvas, right - 1 - from(i), 0, 1, h, right - 1 - i, 0, 1, h); }
+    copy.drawImage(canvas, 0, 0);
+    for (let i = 0; i < rim; i++) ctx.drawImage(copy.canvas, left, from(i), right - left, 1, left, i, right - left, 1);
+  }
   function draw(): void {
     if (!frame) return;
     const now = new Date(), minute = Math.floor(now.getTime() / MINUTE_MS), { w, h } = frame;
@@ -332,6 +349,7 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
     for (const animal of cast) if (lifted(animal)) paintAnimal(stage, animal, ground, light, tick);
     drawParticles(ctx, frame, light, recipe.particles, tick, wind);
     for (const spark of sparks) drawSpark(stage, spark);
+    bendRim(frame);
     canvas.dataset.rendered = "true";
     onFrame();
   }
@@ -358,7 +376,7 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
     }, FAST_MS);
   }
   function place(event: { clientX: number; clientY: number }): readonly [number, number] | null {
-    if (!frame || reduced.matches) return null;
+    if (!frame || pace.now() === "still") return null;
     const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * frame.w, y = (event.clientY - box.top) / box.height * frame.h;
     return x < 0 || y < 0 || x >= frame.w || y >= frame.h ? null : [x, y];
   }
@@ -443,18 +461,20 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   const quiet = (event: Event) => { if (held) event.preventDefault(); }; // No text selection while an animal is held.
   function touch(event: TouchEvent): void { const finger = event.touches.length === 1 ? event.touches[0]! : null, at = finger && place(finger); if (at && hit(...at)?.kind === "animal" && onWallpaper(event.target, panel)) event.preventDefault(); }
 
+  function wait(): void {
+    const now = pace.now(), busy = sparks.length > 0 || cast.some(animal => animal.mood);
+    timer = setTimeout(() => { if (now === "still") draw(); else step(); wait(); }, now === "still" ? MINUTE_MS : now === "saver" && !busy ? SAVER_MS : FRAME_MS);
+  }
   function schedule(): void {
-    clearInterval(timer);
+    clearTimeout(timer);
     if (document.hidden || !visible) return;
-    draw();
-    // Reduced motion keeps one still pose, but the sky still follows the clock.
-    timer = reduced.matches ? setInterval(draw, MINUTE_MS) : setInterval(step, FRAME_MS);
+    draw(); wait();
   }
   function resize(): void {
     const { clientWidth, clientHeight } = canvas;
     if (!clientWidth || !clientHeight) return;
     // Short canvases use finer pixels so the animals never outgrow the picture.
-    const pixel = Math.max(1, Math.min(PIXEL[settings.quality], Math.floor(clientHeight / 110)));
+    pixel = Math.max(1, Math.min(PIXEL[settings.quality], Math.floor(clientHeight / 110)));
     const before = canvas.width, w = canvas.width = Math.ceil(clientWidth / pixel), h = canvas.height = Math.ceil(clientHeight / pixel);
     if (actors) { actors.width = w; actors.height = h; }
     // Rest beside the column where there is room, otherwise anywhere along the hill.
@@ -463,12 +483,12 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
     frame = { w, h };
     if (cast.length) for (const animal of cast) Object.assign(animal, { x: Math.round(animal.x / before * w), goal: null, walked: null });
     else for (const look of looks) cast.push(newAnimal(look, ranges, cast));
-    painted = null;
+    painted = null; copy = null;
     draw();
   }
   const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
   const intersection = new IntersectionObserver(entries => { visible = entries.at(-1)?.isIntersecting ?? true; schedule(); }); intersection.observe(parent);
-  document.addEventListener("visibilitychange", schedule); reduced.addEventListener("change", schedule);
+  document.addEventListener("visibilitychange", schedule);
   const listening = new AbortController(), { signal } = listening;
   if (settings.interactive) {
     panel.addEventListener("click", play, { signal }); panel.addEventListener("pointerdown", press, { signal }); panel.addEventListener("mousedown", quiet, { signal });
@@ -478,16 +498,17 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   resize(); schedule();
   return {
     canvas, actors,
+    bend(next) { if (String(next) !== String(pane)) { pane = next; draw(); } },
     scroll(next, speed) {
-      if (reduced.matches) return;
+      if (pace.now() === "still") return;
       if (settings.scroll === "breeze") { gust = Math.max(-1.6, Math.min(1.6, gust + speed * 2.4)); return; }
       const before = sink(.2); away = next;
       if (sink(.2) !== before && !queued) queued = requestAnimationFrame(() => { queued = 0; draw(); });
     },
     dispose() {
-      clearInterval(timer); clearInterval(fast); cancelAnimationFrame(queued); listening.abort();
+      clearTimeout(timer); clearInterval(fast); cancelAnimationFrame(queued); listening.abort();
       resizeObserver.disconnect(); intersection.disconnect();
-      document.removeEventListener("visibilitychange", schedule); reduced.removeEventListener("change", schedule);
+      document.removeEventListener("visibilitychange", schedule); pace.stop();
       delete panel.dataset.engawaPlayable; canvas.remove(); actors?.remove();
     },
   };

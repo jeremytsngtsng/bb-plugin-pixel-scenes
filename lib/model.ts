@@ -22,6 +22,7 @@ export const STYLES = ["plain", "dots", "characters"] as const;
 export const EDGES = ["none", "top", "bottom", "left", "right", "sides", "all", "circle"] as const;
 export const SCROLLS = ["still", "parallax", "fade", "breeze"] as const;
 export const READINGS = ["solid", "tinted", "glass", "liquid", "clear"] as const;
+export const MOTIONS = ["auto", "full", "saver", "off"] as const;
 export const PHOTO_MOTIONS = ["wave", "ripple", "drift", "shimmer", "still"] as const;
 // Stored settings may come from a newer Engawa build (for example after a user
 // downgrades, or an older published release reads data written by this one).
@@ -56,6 +57,7 @@ export const settingsSchema = z.object({
   // Null keeps the animals each scene comes with.
   animals: z.array(companionSchema).max(MAX_COMPANIONS).nullable().default(null),
   interactive: z.boolean().default(true),
+  motion: z.enum(MOTIONS).default("auto"),
   pattern: z.enum(PATTERNS).default("noise"),
   dither: z.enum(DITHERS).default("8x8"),
   photoMotion: z.enum(PHOTO_MOTIONS).default("wave"),
@@ -69,13 +71,13 @@ export const settingsSchema = z.object({
 });
 export type BackgroundSettings = z.infer<typeof settingsSchema>;
 export const defaults: BackgroundSettings = {
-  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, interactive: true,
+  enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, interactive: true, motion: "auto",
   scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, characterAnimals: "pixels", edge: "none", edgeInverted: false, scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16, readingEdge: "none", readingInverted: false, readingFade: .5,
   pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
   imageOpacity: 0.7, fit: "cover", fade: 0.35,
 };
 // These belong to the whole app, so switching looks never changes them.
-export const appWide = ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive }: BackgroundSettings) => ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive });
+export const appWide = ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive, motion }: BackgroundSettings) => ({ enabled, newThreadOnly, dimmerEnabled, topbarBackground, activityOverview, interactive, motion });
 export const imageInfoSchema = z.object({
   version: z.string().regex(/^[a-f0-9]{24}$/), name: z.string().max(160),
   mime: z.enum(["image/png", "image/jpeg", "image/gif"]), bytes: z.number().int().min(1).max(MAX_GIF_BYTES),

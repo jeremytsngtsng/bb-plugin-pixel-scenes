@@ -107,6 +107,13 @@ ${NEW_THREAD_TARGET}[data-engawa-reading]:not([data-engawa-reading="solid"]) [da
   background:color-mix(in oklab,var(--background) max(35%,var(--engawa-surface)),transparent) !important;
   -webkit-backdrop-filter:blur(var(--engawa-blur)); backdrop-filter:blur(var(--engawa-blur));
 }
+/* No page of messages here, so the composer brings its own blur. It must not become
+   a stacking context: its menus would slide under the row below. */
+${NEW_THREAD_TARGET}[data-engawa-pane] [data-promptbox] { background-color:color-mix(in oklab,var(--background) max(45%,var(--engawa-surface)),transparent); }
+${NEW_THREAD_TARGET}[data-engawa-pane] [data-promptbox]::before {
+  content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
+  -webkit-backdrop-filter:blur(max(8px,var(--engawa-blur))); backdrop-filter:blur(max(8px,var(--engawa-blur)));
+}
 @media (min-width:768px) {
   ${NEW_THREAD_TARGET} [data-app-composer-role="primary"] > :last-child {
     position:relative; z-index:0; margin-top:8px; padding:5px 9px;
@@ -127,7 +134,7 @@ ${NEW_THREAD_TARGET}[data-engawa-reading]:not([data-engawa-reading="solid"]) [da
 }
 ${MOBILE_RECENTS}
 `;
-const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-engawa-reading]:not([data-engawa-reading="solid"])`;
+const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-engawa-reading]:not([data-engawa-reading="solid"])`, PANE = `${SEEN}[data-engawa-pane]`;
 // The reading area is the column of messages. It can be a solid page, a tinted
 // or frosted pane, or nothing at all; those are drawn by .engawa-page. The footer always keeps enough frost to
 // stop messages from showing through it while they scroll past.
@@ -161,8 +168,12 @@ ${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) {
 ${CHAT} [data-scroll-footer] > .bg-background > .mx-auto {
   background-color:var(--engawa-foot);
 }
-${SEEN} [data-scroll-footer] > .bg-background > .mx-auto {
-  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+/* One soft-edged blur under the composer, so messages melt away before they reach it. */
+${SEEN} [data-scroll-footer] > .bg-background > .mx-auto { position:relative; isolation:isolate; background:none; }
+${SEEN} [data-scroll-footer] > .bg-background > .mx-auto::before {
+  content:""; position:absolute; inset:-20px 0 0; z-index:-1; pointer-events:none; background:var(--engawa-foot);
+  -webkit-backdrop-filter:blur(18px) brightness(.98); backdrop-filter:blur(18px) brightness(.98);
+  -webkit-mask-image:linear-gradient(transparent,#000 32px); mask-image:linear-gradient(transparent,#000 32px);
 }
 ${CHAT} [data-scroll-footer] > .bg-background:has(> .mx-auto) > [data-overflow-fade] {
   left:50%; right:auto; width:min(760px,100%); transform:translateX(-50%);
@@ -171,6 +182,15 @@ ${SEEN} [data-scroll-footer] > .bg-background > [data-overflow-fade] { display:n
 /* Only the page is see-through: what BB tints lightly becomes solid. */
 ${SEEN} .thread-scrollbar :is([class~="bg-surface-recessed"],[class~="bg-muted/70"]) {
   background-color:color-mix(in oklab,var(--foreground) 7%,var(--background)); text-shadow:none;
+}
+/* On a tinted or glass page the composer, cards and bubbles are panes too. The page
+   under them is already blurred, so they only add a tint: no blur on top of a blur. */
+${PANE} { --engawa-foot:color-mix(in oklab,var(--background) 18%,transparent); }
+${PANE} :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"],[class~="bg-muted/70"])) {
+  background-color:color-mix(in oklab,var(--foreground) 5%,color-mix(in oklab,var(--background) 45%,transparent));
+}
+${PANE}[data-engawa-reading="liquid"] :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"])) {
+  box-shadow:inset 0 1px 0 color-mix(in oklab,var(--foreground) 22%,transparent);
 }
 /* BB intentionally lets wide Markdown tables extend beyond the text column.
    Paint the whole scrollable table surface, including its overflow area. */

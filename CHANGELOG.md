@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 - 2026-12-29
+
+- Add **Motion**: Automatic, Full, Battery saver and Off. Automatic saves power while
+  the computer is unplugged.
+- Tinted, Glass and Liquid glass now continue under the message box. The message box,
+  cards, code and bubbles are glass too.
+- Liquid glass has square corners. The scene bends its own picture, which is much
+  lighter while an agent works and also works in Safari and Firefox. Your own images
+  and patterns no longer bend.
+- Pets take half as many drawing steps, and patterns no longer wake at every screen
+  refresh.
+
 ## 0.5.3 - 2026-12-29
 
 - Characters now fill the darkest sky, up to the top edge.

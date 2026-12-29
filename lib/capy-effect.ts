@@ -1,6 +1,7 @@
 import { VERTEX_SHADER, DITHERING_SHADER } from "./capy-shaders.ts";
 import { ANIMATED_PHOTO_SHADER, patternUniforms } from "./photo-shader.ts";
 import { isAnimatedImage, type BackgroundSettings } from "./model.ts";
+import { watchPace } from "./pace.ts";
 import { mountScene, type Scene } from "./scene.ts";
 import { CELL, CHARACTER_SHADER, drawGlyphs, glyphMask, lightRange } from "./characters.ts";
 import { openAnimatedImage, type FramePlayer } from "./animated-image.ts";
@@ -25,12 +26,12 @@ export const CAPY_CSS = `
 [data-engawa-reading="glass"] > .engawa-page { -webkit-backdrop-filter:blur(var(--engawa-blur)) brightness(.98); backdrop-filter:blur(var(--engawa-blur)) brightness(.98); }
 [data-engawa-reading="clear"] > .engawa-page { background:var(--background); }
 .engawa-page:not([data-edge="none"]) { box-shadow:none; }
-/* Clear glass with a lit rim. Where the browser can, --engawa-lens also bends the scene at its edges. */
+/* Clear glass with a lit rim. The scene bends its picture under that rim. */
 [data-engawa-reading="liquid"] > .engawa-page {
-  --engawa-shine:#fff; border-radius:28px 28px 0 0;
+  --engawa-shine:#fff;
   background:linear-gradient(135deg,color-mix(in srgb,var(--engawa-shine) 22%,transparent),transparent 28% 72%,color-mix(in srgb,var(--engawa-shine) 14%,transparent)),color-mix(in oklab,var(--background) calc(var(--engawa-surface) * .5),transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--engawa-shine) 45%,transparent),inset 1.5px 1.5px 1px color-mix(in srgb,var(--engawa-shine) 75%,transparent),inset 0 0 22px color-mix(in srgb,var(--engawa-shine) 35%,transparent),0 0 36px #0003;
-  -webkit-backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--engawa-blur) * .3)) var(--engawa-lens,) saturate(1.4) brightness(.98);
+  -webkit-backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--engawa-blur) * .3)) saturate(1.4) brightness(.98);
 }
 .dark [data-engawa-reading="liquid"] > .engawa-page { --engawa-shine:#ffffff70; }
 .engawa-capy-ink[data-half-wallpaper] {
@@ -63,7 +64,7 @@ export const QUALITY_SCALE: Record<BackgroundSettings["quality"], number> = {
 export const MAX_IMAGE_FRAMEBUFFER_PIXELS = 2_073_600;
 
 // Settings whose change needs a fresh shader program and uniforms.
-const SHADER_KEYS = ["scene", "recipe", "animals", "style", "characters", "characterColor", "characterAnimals", "backdrop", "scroll", "reading", "interactive", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
+const SHADER_KEYS = ["scene", "recipe", "animals", "style", "characters", "characterColor", "characterAnimals", "backdrop", "scroll", "reading", "interactive", "motion", "enabled", "tint", "fit", "fps", "quality", "pattern", "dither", "photoMotion"] as const;
 export function shaderSettingsChanged(previous: BackgroundSettings, next: BackgroundSettings): boolean {
   return SHADER_KEYS.some(key => JSON.stringify(previous[key]) !== JSON.stringify(next[key]));
 }
@@ -73,7 +74,7 @@ export function shaderAnimates(settings: BackgroundSettings, imageUrl: string | 
   return !imageUrl || settings.photoMotion !== "still" || isAnimatedImage(imageUrl);
 }
 
-export function frameIsDue(lastDraw: number | null, now: number, fps: BackgroundSettings["fps"]): boolean {
+export function frameIsDue(lastDraw: number | null, now: number, fps: number): boolean {
   return lastDraw === null || now - lastDraw >= 1000 / fps;
 }
 
@@ -97,12 +98,6 @@ export function edgeMask(edge: BackgroundSettings["edge"], fade: number, inverte
   const both = (axis: string, to = "0px") => `linear-gradient(to ${axis}, ${out}, ${full} ${soft / 2}%, ${full} calc(${100 - soft / 2}% - ${to}), ${out} calc(100% - ${to}))`;
   return { top: end("bottom"), bottom: end("top", start), left: end("right"), right: end("left"), sides: both("right"), all: `${both("right")}, ${both("bottom", start)}`, circle: `radial-gradient(farthest-side at 50% calc(50% - ${foot} / 2), ${full} ${100 - soft}%, ${out})` }[edge];
 }
-let lenses = 0;
-/** Red and green say how far each spot looks sideways and down: strongest at the rim, nothing in the middle. The bottom edge sits behind the composer. */
-function lensFilter(id: string, w: number, h: number): string {
-  const rim = Math.min(34, w / 9), map = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><linearGradient id="x"><stop stop-color="#000"/><stop offset="1" stop-color="#f00"/></linearGradient><linearGradient id="y" x2="0" y2="1"><stop stop-color="#000"/><stop offset="1" stop-color="#0f0"/></linearGradient><rect width="100%" height="100%"/><rect width="100%" height="100%" fill="url(#x)"/><rect width="100%" height="100%" fill="url(#y)" style="mix-blend-mode:screen"/><rect x="${rim}" y="${rim}" width="${w - rim * 2}" height="${h}" rx="${rim}" fill="#808000" style="filter:blur(${rim / 2.5}px)"/></svg>`;
-  return `<svg width="0" height="0"><filter id="${id}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feImage href="data:image/svg+xml,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${-rim * 3}" xChannelSelector="R" yChannelSelector="G"/></filter></svg>`;
-}
 function fadeOut(element: HTMLElement, ...shape: Parameters<typeof edgeMask>): void { element.style.maskImage = edgeMask(...shape); element.style.maskComposite = shape[2] ? "add" : "intersect"; }
 
 export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
@@ -118,15 +113,8 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     const column = parent.querySelector(".thread-scrollbar > div > .mx-auto")?.getBoundingClientRect(), foot = parent.querySelector<HTMLElement>("[data-scroll-footer]");
     if (column?.width) { page.style.left = `${column.left - parent.getBoundingClientRect().left}px`; page.style.width = `${column.width}px`; }
     page.style.setProperty("--engawa-foot-height", `${foot?.offsetHeight ?? 0}px`);
-    bend();
-  }
-  // Only Chromium runs an SVG filter on what lies behind an element; others show the glass without the bend.
-  const lens = /Chrome\//.test(navigator.userAgent) ? document.createElement("div") : null, lensId = `engawa-lens-${++lenses}`;
-  if (lens) { lens.style.position = "absolute"; layer.append(lens); page.style.setProperty("--engawa-lens", `url(#${lensId})`); }
-  function bend(): void {
-    const { offsetWidth: w, offsetHeight: h } = page;
-    if (!lens || settings.reading !== "liquid" || !w || !h || lens.dataset.size === `${w} ${h}`) return;
-    lens.dataset.size = `${w} ${h}`; lens.innerHTML = lensFilter(lensId, w, h);
+    // The scene bends its own picture under the rim. An SVG filter would do it again on every frame of the page.
+    scene?.bend(settings.reading === "liquid" && !page.hidden ? [page.offsetLeft, page.offsetLeft + page.offsetWidth] : null);
   }
   const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align); sizes?.observe(parent);
   let settings = initial;
@@ -135,7 +123,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
   let scene: Scene | null = null;
   let stopped = false;
   let from: number | null = null;
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const pace = watchPace(() => settings.motion, () => {});
   function scrolled(event: Event): void {
     const area = event.target;
     if (settings.reading !== "solid") align();
@@ -145,7 +133,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     const away = 1 - Math.exp(-Math.max(0, distance) / 1400), speed = from === null ? 0 : (distance - from) / area.clientHeight; from = distance;
     if (settings.scroll === "fade") ink.style.setProperty("--engawa-away", String(1 - away * .85));
     else if (scene) scene.scroll(away, speed);
-    else if (settings.scroll === "parallax" && !reduced?.matches) ink.style.transform = `translateY(${(away * 8 - 4).toFixed(2)}%) scale(1.08)`;
+    else if (settings.scroll === "parallax" && pace.now() !== "still") ink.style.transform = `translateY(${(away * 8 - 4).toFixed(2)}%) scale(1.08)`;
   }
   parent.addEventListener("scroll", scrolled, { capture: true, passive: true });
   const theme = new MutationObserver(() => update(settings, currentImage ?? null, true));
@@ -162,9 +150,11 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     layer.style.display = settings.enabled ? "" : "none";
     parent.dataset.engawaReading = settings.reading;
     fadeOut(layer, settings.edge, settings.fade, settings.edgeInverted);
-    fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--engawa-foot-height)"); page.dataset.edge = settings.readingEdge; align();
+    fadeOut(page, settings.readingEdge, settings.readingFade, settings.readingInverted, "var(--engawa-foot-height)"); page.dataset.edge = settings.readingEdge;
     // BB reuses one pane for chats and New thread, which has no page of messages.
     page.hidden = parent.id === "root-compose-main-panel";
+    // With a whole page behind them, the composer and cards can be glass too.
+    parent.toggleAttribute("data-engawa-pane", settings.readingEdge === "none" && ["tinted", "glass", "liquid"].includes(settings.reading));
     for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--engawa-${name}`, value!);
     if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--engawa-away"); }
     ink.style.opacity = `calc(var(--engawa-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;
@@ -193,9 +183,10 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
       if (image && shader && style === "characters") ink.style.backgroundImage = "none";
       disposeShader = () => { shader?.dispose(); mounted?.dispose(); };
     }
+    align();
   }
   update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.engawaReading; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
+  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.engawaReading; delete parent.dataset.engawaPane; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--engawa-${name}`); } };
 }
 
 interface Styled { frame(): void; dispose(): void }
@@ -207,7 +198,7 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
   if (!gl) return null; // Keep the source image/gradient when WebGL is unavailable.
   let disposed = false;
   let frame = 40000;
-  let raf = 0;
+  let raf = 0, rest: ReturnType<typeof setTimeout> | undefined;
   let previous: number | null = null;
   let lastDraw: number | null = null;
   let visible = true;
@@ -279,8 +270,8 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
     releaseGl(); gl.getExtension("WEBGL_lose_context")?.loseContext(); return null;
   }
   parent.append(canvas);
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const frameInterval = 1000 / settings.fps;
+  const pace = watchPace(() => settings.motion, () => schedule());
+  const fps = () => pace.now() === "saver" ? 4 : settings.fps;
   // A live scene sets the pace itself, and still text only needs one frame.
   const animates = !drawn && (characters ? isAnimatedImage(imageUrl) : shaderAnimates(settings, imageUrl));
   let player: FramePlayer | null = null;
@@ -293,23 +284,28 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
     lastDraw = now;
     if (canvas.dataset.rendered !== "true") canvas.dataset.rendered = "true";
   }
+  /** Sleep until a frame is due instead of waking at every screen refresh. A GIF keeps its own time. */
+  function next(): void {
+    if (player) raf = requestAnimationFrame(tick);
+    else rest = setTimeout(() => { raf = requestAnimationFrame(tick); }, 1000 / fps() - 12);
+  }
   function tick(now: number) {
     raf = 0;
-    if (disposed || lost || document.hidden || !visible || reduced.matches) return;
-    if (previous !== null) frame += Math.min(now-previous, frameInterval) * .5;
+    if (disposed || lost || document.hidden || !visible || pace.now() === "still") return;
+    if (previous !== null) frame += Math.min(now-previous, 1000 / settings.fps) * .5;
     previous = now;
     // A due GIF frame draws immediately so the FPS cap never drops its frames.
     const gifFrame = player?.advance(now) ?? null;
     if (gifFrame) upload(gifFrame);
-    if (gifFrame || frameIsDue(lastDraw, now, settings.fps)) draw(now);
-    raf = requestAnimationFrame(tick);
+    if (gifFrame || frameIsDue(lastDraw, now, fps())) draw(now);
+    next();
   }
   function schedule() {
-    cancelAnimationFrame(raf); raf = 0; previous = null;
+    clearTimeout(rest); cancelAnimationFrame(raf); raf = 0; previous = null;
     if (!disposed && !lost && !document.hidden && visible) {
       const now = performance.now();
-      if (frameIsDue(lastDraw, now, settings.fps)) draw(now);
-      if (animates && !reduced.matches) raf = requestAnimationFrame(tick);
+      if (frameIsDue(lastDraw, now, fps())) draw(now);
+      if (animates && pace.now() !== "still") raf = requestAnimationFrame(tick);
     }
   }
   function resize() {
@@ -364,7 +360,7 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
   canvas.addEventListener("webglcontextlost",onLost);
   const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
   const intersection = new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting??true;schedule();}); intersection.observe(parent);
-  document.addEventListener("visibilitychange",schedule); reduced.addEventListener("change",schedule);
+  document.addEventListener("visibilitychange",schedule);
   resize(); schedule();
   /** Copy the scene's latest picture into the style. */
   function drawScene(): void {
@@ -373,11 +369,11 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
     gl!.useProgram(program); gl!.uniform1f(gl!.getUniformLocation(program!,"u_imageAspectRatio"),drawn.width/drawn.height);
     // The light changes slowly, so measuring it now and then is enough.
     if (characters && ++frames % 40 === 0) gl!.uniform2f(gl!.getUniformLocation(program!,"u_range"),...lightRange(drawn));
-    frame += reduced.matches ? 0 : 62; upload(drawn); draw();
+    frame += pace.now() === "still" ? 0 : 62; upload(drawn); draw();
   }
   return { frame: drawScene, dispose() {
-    if (disposed) return; disposed = true; cancelAnimationFrame(raf);
-    resizeObserver.disconnect(); intersection.disconnect(); document.removeEventListener("visibilitychange",schedule); reduced.removeEventListener("change",schedule);
+    if (disposed) return; disposed = true; clearTimeout(rest); cancelAnimationFrame(raf);
+    resizeObserver.disconnect(); intersection.disconnect(); document.removeEventListener("visibilitychange",schedule); pace.stop();
     canvas.removeEventListener("webglcontextlost",onLost);
     if (image) { image.onload = null; image.onerror = null; image.src = ""; }
     loading.abort(); player?.dispose(); player = null;
