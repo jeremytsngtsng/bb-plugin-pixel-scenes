@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-pixel-scenes",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Living pixel scenes behind your bb chats, with pets you can poke and toss. A fork of Aura.",
   "license": "MIT",
   "type": "module",

@@ -12,6 +12,8 @@ const SAVER_MS = 400;
 // A held or falling animal moves smoothly; everything else keeps the slow pixel-film pace.
 const FAST_MS = 32;
 const MINUTE_MS = 60_000;
+// Painting the whole scenery takes a moment, and the light moves too slowly to see it step.
+const LIGHT_MS = 5 * MINUTE_MS;
 // BB's centered reading column. Animals rest in the margins beside it.
 const COLUMN = 760;
 // How far in from its edge liquid glass bends the picture, in CSS pixels.
@@ -19,7 +21,7 @@ const RIM = 34;
 const WHITE: Rgb = [255, 255, 255];
 
 type Frame = Readonly<{ w: number; h: number }>;
-type Painted = Readonly<{ minute: number; light: Light; back: HTMLCanvasElement; far: HTMLCanvasElement; land: HTMLCanvasElement; spots: readonly Spot[]; clouds: readonly Cloud[]; plants: readonly Plant[]; disc: readonly [number, number] }>;
+type Painted = Readonly<{ time: number; light: Light; back: HTMLCanvasElement; far: HTMLCanvasElement; land: HTMLCanvasElement; spots: readonly Spot[]; clouds: readonly Cloud[]; plants: readonly Plant[]; disc: readonly [number, number] }>;
 /** Where a prop stands, so a click can find it. */
 type Spot = Readonly<{ kind: Recipe["props"][number]["kind"]; color: string; x: number; top: number; bottom: number; half: number }>;
 type Cloud = Readonly<{ art: HTMLCanvasElement; x: number; y: number; speed: number }>;
@@ -270,11 +272,11 @@ function onWallpaper(target: EventTarget | null, panel: HTMLElement): boolean {
 
 export function recipeFor(settings: Pick<BackgroundSettings, "scene" | "recipe">): Recipe { return settings.scene === "custom" || settings.scene === "none" ? parseRecipe(settings.recipe) : BUILT_IN[settings.scene]; }
 
-function paintLayers(at: Frame, minute: number, hour: number, recipe: Recipe): Painted {
+function paintLayers(at: Frame, time: number, hour: number, recipe: Recipe): Painted {
   const midday = [hex(recipe.sky.top), hex(recipe.sky.middle), hex(recipe.sky.horizon)] as const, light = lightAt(hour, midday), far = sheet(at.w, at.h), land = sheet(at.w, at.h);
   paintFar(far, at, light, recipe);
   const spots = paintProps(land, at, light, recipe); paintHill(land, at, light, recipe);
-  return { minute, light, far: far.canvas, land: land.canvas, spots, plants: paintBank(land, at, light, recipe), ...paintSky(at, light, recipe.clouds), clouds: paintClouds(at, light, recipe) };
+  return { time, light, far: far.canvas, land: land.canvas, spots, plants: paintBank(land, at, light, recipe), ...paintSky(at, light, recipe.clouds), clouds: paintClouds(at, light, recipe) };
 }
 /** One small still of a scene at noon, for pickers. */
 export function paintThumb(ctx: Ctx, recipe: Recipe): void {
@@ -292,6 +294,8 @@ export interface Scene {
   scroll(away: number, speed: number): void;
   /** Where a pane of liquid glass begins and ends, in CSS pixels from the left. */
   bend(pane: readonly [left: number, right: number] | null): void;
+  /** The picture now sits in another panel: listen for clicks there. */
+  moved(): void;
   dispose(): void;
 }
 /** Live pixel scene, lit by this computer's local clock. `onFrame` runs after every drawn frame. */
@@ -302,9 +306,9 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   const actors = settings.style === "characters" ? document.createElement("canvas") : null, stage = actors?.getContext("2d") ?? ctx;
   parent.append(canvas); if (actors) { actors.className = "pixel-scenes-actors"; parent.append(actors); }
   const pace = watchPace(() => settings.motion, () => schedule());
-  const panel = parent.closest(".pixel-scenes-capy-layer")?.parentElement ?? parent;
+  let panel = parent, listening = new AbortController();
   let cast: Animal[] = [], ranges: Range[] = [], sparks: Spark[] = [], rustle = { x: 0, at: -99 }, squash: { x: number; at: number } = { x: 0, at: -99 };
-  let frame: Frame | null = null, painted: Painted | null = null, timer: ReturnType<typeof setTimeout> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
+  let frame: Frame | null = null, painted: Painted | null = null, other: (Frame & { painted: Painted }) | null = null, timer: ReturnType<typeof setTimeout> | undefined, fast: ReturnType<typeof setInterval> | undefined, visible = true;
   let tick = 1; // The first frame, and the only reduced-motion pose, has open eyes.
   let pixel = 1, pane: readonly [left: number, right: number] | null = null, copy: Ctx | null = null;
   let pointer: number | null = null, away = 0, gust = 0, wind = 0, queued = 0;
@@ -325,8 +329,8 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
   }
   function draw(): void {
     if (!frame) return;
-    const now = new Date(), minute = Math.floor(now.getTime() / MINUTE_MS), { w, h } = frame;
-    if (painted?.minute !== minute) painted = paintLayers(frame, minute, now.getHours() + now.getMinutes() / 60, recipe);
+    const now = new Date(), time = Math.floor(now.getTime() / LIGHT_MS), { w, h } = frame;
+    if (painted?.time !== time) painted = paintLayers(frame, time, now.getHours() + now.getMinutes() / 60, recipe);
     const { light, disc } = painted, dark = (1 - ramp(0, .55, light.day)) * (1 - ramp(.6, 1, recipe.clouds));
     ctx.drawImage(painted.back, 0, 0);
     if (dark > 0) for (let i = 0; i < w * h / 420; i++) {
@@ -475,29 +479,36 @@ export function mountScene(parent: HTMLElement, settings: BackgroundSettings, on
     if (!clientWidth || !clientHeight) return;
     // Short canvases use finer pixels so the animals never outgrow the picture.
     pixel = Math.max(1, Math.min(PIXEL[settings.quality], Math.floor(clientHeight / 110)));
-    const before = canvas.width, w = canvas.width = Math.ceil(clientWidth / pixel), h = canvas.height = Math.ceil(clientHeight / pixel);
+    const before = canvas.width, w = Math.ceil(clientWidth / pixel), h = Math.ceil(clientHeight / pixel);
+    if (frame?.w === w && frame.h === h) return;
+    canvas.width = w; canvas.height = h;
     if (actors) { actors.width = w; actors.height = h; }
     // Rest beside the column where there is room, otherwise anywhere along the hill.
     const beside = (w - COLUMN / pixel) / 2, edge = Math.max(12, beside * .15);
     ranges = beside < 28 || settings.reading === "clear" ? [[12, w - 12]] : [[edge, beside - 10], [w - beside + 10, w - edge]];
-    frame = { w, h };
+    const was = frame; frame = { w, h };
     if (cast.length) for (const animal of cast) Object.assign(animal, { x: Math.round(animal.x / before * w), goal: null, walked: null });
     else for (const look of looks) cast.push(newAnimal(look, ranges, cast));
-    painted = null; copy = null;
+    // New thread and a chat differ in height. Keep the scenery of both, so going back and forth paints nothing.
+    const kept = other; other = was && painted && { ...was, painted }; copy = null;
+    painted = kept?.w === w && kept.h === h ? kept.painted : null;
     draw();
   }
   const resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas);
   const intersection = new IntersectionObserver(entries => { visible = entries.at(-1)?.isIntersecting ?? true; schedule(); }); intersection.observe(parent);
   document.addEventListener("visibilitychange", schedule);
-  const listening = new AbortController(), { signal } = listening;
-  if (settings.interactive) {
+  function listen(): void {
+    listening.abort(); listening = new AbortController(); delete panel.dataset.pixelScenesPlayable;
+    panel = parent.closest<HTMLElement>(".pixel-scenes-capy-layer")?.parentElement ?? parent;
+    if (!settings.interactive) return;
+    const { signal } = listening;
     panel.addEventListener("click", play, { signal }); panel.addEventListener("pointerdown", press, { signal }); panel.addEventListener("mousedown", quiet, { signal });
     panel.addEventListener("touchstart", touch, { signal, passive: false });
     window.addEventListener("pointermove", drag, { signal }); window.addEventListener("pointerup", release, { signal }); window.addEventListener("pointercancel", release, { signal });
   }
-  resize(); schedule();
+  listen(); resize(); schedule();
   return {
-    canvas, actors,
+    canvas, actors, moved: listen,
     bend(next) { if (String(next) !== String(pane)) { pane = next; draw(); } },
     scroll(next, speed) {
       if (pace.now() === "still") return;

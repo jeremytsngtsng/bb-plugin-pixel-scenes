@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 - 2026-12-30
+
+- Switching between a chat, New thread, Canvas and other pages keeps the same scene
+  instead of painting it again, so tabs open without the delay. Pets stay where they were.
+- Scenes start faster, and the scenery is repainted every 5 minutes instead of every
+  minute, so there are fewer small hitches while you work.
+
 ## 1.1.0 - 2026-12-30
 
 - Add **Page color** to the reading area: six colors, or your own. It keeps your hue and

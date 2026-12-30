@@ -58,7 +58,13 @@ export const CAPY_CSS = `
 
 `;
 
-export interface CapyEffect { update(settings: BackgroundSettings, image: string | null): void; dispose(): void; }
+export interface CapyEffect {
+  update(settings: BackgroundSettings, image: string | null): void;
+  /** Take the finished picture out of its panel. It rests until `enter` puts it in another one. */
+  leave(): void;
+  enter(panel: HTMLElement, settings: BackgroundSettings, image: string | null): void;
+  dispose(): void;
+}
 
 export const QUALITY_SCALE: Record<BackgroundSettings["quality"], number> = {
   performance: 1 / 4,
@@ -104,14 +110,15 @@ export function edgeMask(edge: BackgroundSettings["edge"], fade: number, inverte
 }
 function fadeOut(element: HTMLElement, ...shape: Parameters<typeof edgeMask>): void { element.style.maskImage = edgeMask(...shape); element.style.maskComposite = shape[2] ? "add" : "intersect"; }
 
-export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
+export function mountCapyEffect(panel: HTMLElement, initial: BackgroundSettings, imageUrl: string | null): CapyEffect {
+  let parent = panel;
   const layer = document.createElement("div"); layer.className = "pixel-scenes-capy-layer"; layer.ariaHidden = "true";
   const air = document.createElement("div"); air.className = "pixel-scenes-capy-air";
   const ink = document.createElement("div"); ink.className = "pixel-scenes-capy-ink";
   const focus = document.createElement("div"); focus.className = "pixel-scenes-capy-focus";
   const fade = document.createElement("div"); fade.className = "pixel-scenes-capy-fade";
-  layer.append(air, ink, focus, fade); parent.prepend(layer);
-  const page = document.createElement("div"); page.className = "pixel-scenes-page"; page.ariaHidden = "true"; layer.after(page);
+  layer.append(air, ink, focus, fade);
+  const page = document.createElement("div"); page.className = "pixel-scenes-page"; page.ariaHidden = "true";
   /** Line the page up with the messages, and tell it how much the composer covers. */
   function align(): void {
     const column = parent.querySelector(".thread-scrollbar > div > .mx-auto")?.getBoundingClientRect(), foot = parent.querySelector<HTMLElement>("[data-scroll-footer]");
@@ -120,12 +127,12 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // The scene bends its own picture under the rim. An SVG filter would do it again on every frame of the page.
     scene?.bend(settings.reading === "liquid" && !page.hidden ? [page.offsetLeft, page.offsetLeft + page.offsetWidth] : null);
   }
-  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align); sizes?.observe(parent);
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(align);
   let settings = initial;
   let currentImage: string | null | undefined;
   let disposeShader = () => {};
   let scene: Scene | null = null;
-  let stopped = false;
+  let stopped = false, tone = "";
   let from: number | null = null;
   const pace = watchPace(() => settings.motion, () => {});
   function scrolled(event: Event): void {
@@ -139,8 +146,15 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     else if (scene) scene.scroll(away, speed);
     else if (settings.scroll === "parallax" && pace.now() !== "still") ink.style.transform = `translateY(${(away * 8 - 4).toFixed(2)}%) scale(1.08)`;
   }
-  parent.addEventListener("scroll", scrolled, { capture: true, passive: true });
-  const theme = new MutationObserver(() => update(settings, currentImage ?? null, true));
+  function settle(): void { parent.prepend(layer); layer.after(page); sizes?.observe(parent); parent.addEventListener("scroll", scrolled, { capture: true, passive: true }); }
+  function leave(): void {
+    parent.removeEventListener("scroll", scrolled, true); sizes?.disconnect(); layer.remove(); page.remove();
+    for (const name of ["Reading", "Pane", "Paper"]) delete parent.dataset[`pixelScenes${name}`];
+    for (const name of ["surface", "footer", "blur", "paper"]) parent.style.removeProperty(`--pixel-scenes-${name}`);
+  }
+  /** The theme colors a picture is made with. BB also changes the page root for other reasons. */
+  const toneNow = () => { const style = window.getComputedStyle(parent); return [document.documentElement.classList.contains("dark"), style.getPropertyValue("--foreground"), style.getPropertyValue("--primary")].join(); };
+  const theme = new MutationObserver(() => { if (parent.isConnected && toneNow() !== tone) update(settings, currentImage ?? null, true); });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-color-theme", "data-theme"] });
   function update(next: BackgroundSettings, image: string | null, refresh = false): void {
     if (stopped) return;
@@ -177,7 +191,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     if (image) { ink.dataset.image = ""; ink.style.backgroundImage = `url("${image}")`; }
     else { delete ink.dataset.image; ink.style.backgroundImage = "none"; }
     if (image !== currentImage || refresh || shaderSettingsChanged(previous, settings)) {
-      currentImage = image;
+      currentImage = image; tone = toneNow();
       disposeShader(); scene = null;
       const read = (name: string, or: string) => getComputedStyle(parent).getPropertyValue(name).trim() || or;
       const color = style === "characters" ? read("--foreground", dark ? "#eeeeee" : "#222222") : settings.tint === "theme" ? read("--primary", "#5e6ad2") : dark ? "#606acc" : "#5e6ad2";
@@ -191,8 +205,16 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     }
     align();
   }
-  update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.pixelScenesReading; delete parent.dataset.pixelScenesPane; delete parent.dataset.pixelScenesPaper; for (const name of ["surface", "footer", "blur", "paper"]) parent.style.removeProperty(`--pixel-scenes-${name}`); } };
+  settle(); update(initial, imageUrl);
+  return {
+    update, leave,
+    enter(next, now, image) {
+      parent = next; settle(); scene?.moved();
+      from = null; ink.style.transform = ""; ink.style.removeProperty("--pixel-scenes-away"); scene?.scroll(0, 0);
+      update(now, image, toneNow() !== tone);
+    },
+    dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); disposeShader(); leave(); },
+  };
 }
 
 interface Styled { frame(): void; dispose(): void }
@@ -320,6 +342,7 @@ function mountShader(parent: HTMLElement, source: string | HTMLCanvasElement | n
     // Dots made from a live scene are finer than its pixels, so they shade instead of repeating them.
     const ratio = Math.min(2, window.devicePixelRatio || 1), quality = drawn && settings.quality !== "sharp" ? ({ performance: "balanced", balanced: "sharp" } as const)[settings.quality] : settings.quality;
     const size = characters ? { width: Math.round(width * ratio), height: Math.round(height * ratio) } : canvasSize(width, height, quality, Boolean(source));
+    if (lastDraw !== null && canvas.width === size.width && canvas.height === size.height) return;
     canvas.width = size.width; canvas.height = size.height;
     gl!.viewport(0,0,canvas.width,canvas.height);
     gl!.useProgram(program);

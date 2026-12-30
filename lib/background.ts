@@ -230,14 +230,16 @@ export function mountBackground(signal: AbortSignal): () => void {
   let lastCss = "";
   let current: Snapshot | null = null;
   const effects = new Map<HTMLElement, CapyEffect>();
+  // BB builds a new panel when you switch tabs. The scene moves into it instead of being painted again.
+  let spare: CapyEffect | null = null;
   let pending = false;
   function reconcile(): void {
     pending = false;
     if (disposed) return;
     const shared = current, device = readDeviceChoice();
     const at = (element: HTMLElement) => shared?.settings.enabled && element.isConnected && element.matches(targetsFor(shared)) ? forPlace(shared, device, { thread: element.dataset.pixelScenesThread, project: element.dataset.pixelScenesProject }) : null;
-    for (const [element, effect] of effects) if (!at(element)?.settings.enabled) { effect.dispose(); effects.delete(element); }
-    if (!shared?.settings.enabled) return;
+    for (const [element, effect] of effects) if (!at(element)?.settings.enabled) { effects.delete(element); spare?.dispose(); spare = effect; effect.leave(); }
+    if (!shared?.settings.enabled) { spare?.dispose(); spare = null; return; }
     for (const element of document.querySelectorAll<HTMLElement>(targetsFor(shared))) {
       const view = at(element);
       if (!view?.settings.enabled) continue;
@@ -245,6 +247,7 @@ export function mountBackground(signal: AbortSignal): () => void {
       // BB can reuse the same panel element when navigating between a
       // conversation and New thread. Reapply its surface-specific dimming.
       if (existing) existing.update(view.settings, imageUrl(view.image));
+      else if (spare) { effects.set(element, spare); spare.enter(element, view.settings, imageUrl(view.image)); spare = null; }
       else effects.set(element, mountCapyEffect(element, view.settings, imageUrl(view.image)));
     }
   }
@@ -289,7 +292,7 @@ export function mountBackground(signal: AbortSignal): () => void {
     controller.abort();
     observer.disconnect();
     for (const effect of effects.values()) effect.dispose();
-    effects.clear();
+    effects.clear(); spare?.dispose(); spare = null;
     clearInterval(timer);
     window.removeEventListener(LOCAL_CHANGE, onChange);
     window.removeEventListener("focus", refresh);
