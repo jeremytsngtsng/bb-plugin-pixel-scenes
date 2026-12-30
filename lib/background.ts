@@ -134,20 +134,23 @@ ${NEW_THREAD_TARGET}[data-pixel-scenes-pane] [data-promptbox]::before {
 }
 ${MOBILE_RECENTS}
 `;
-const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-pixel-scenes-reading]:not([data-pixel-scenes-reading="solid"])`, PANE = `${SEEN}[data-pixel-scenes-pane]`;
+const CHAT = '[id="thread-detail-timeline-panel"]', SEEN = `${CHAT}[data-pixel-scenes-reading]:not([data-pixel-scenes-reading="solid"])`, PANE = `${SEEN}[data-pixel-scenes-pane]`, OWN = `:is(${SEEN},${CHAT}[data-pixel-scenes-paper])`;
+// What BB stacks on the composer: running commands, to-dos, queued messages, questions.
+const BANNER = '.thread-scrollbar [class~="bg-surface-raised-solid"]:not([class*="before:"],[data-promptbox] *)';
 // The reading area is the column of messages. It can be a solid page, a tinted
 // or frosted pane, or nothing at all; those are drawn by .pixel-scenes-page. The footer always keeps enough frost to
 // stop messages from showing through it while they scroll past.
 export const READING_SURFACE = `
-${CHAT} { --pixel-scenes-foot:var(--background); }
-${SEEN} {
+${CHAT} [data-scroll-footer] { --pixel-scenes-foot:var(--background); }
+${SEEN} [data-scroll-footer] {
   --pixel-scenes-foot:color-mix(in oklab,var(--background) var(--pixel-scenes-footer),transparent);
 }
 /* BB's quiet grays are made for a plain page. */
-${SEEN} .thread-scrollbar > div > .mx-auto {
+${OWN} .thread-scrollbar > div > .mx-auto {
   --muted-foreground:var(--foreground); --subtle-foreground:var(--foreground);
 }
-${SEEN} .thread-scrollbar > div > .mx-auto .opacity-40 { opacity:.75; }
+${OWN} .thread-scrollbar > div > .mx-auto .opacity-40 { opacity:.75; }
+${OWN} [data-promptbox] { --subtle-foreground:var(--muted-foreground); }
 ${CHAT} .thread-scrollbar:has(> div > .mx-auto) {
   background-color:transparent;
 }
@@ -185,11 +188,18 @@ ${SEEN} .thread-scrollbar :is([class~="bg-surface-recessed"],[class~="bg-muted/7
 }
 /* On a tinted or glass page the composer, cards and bubbles are panes too. The page
    under them is already blurred, so they only add a tint: no blur on top of a blur. */
-${PANE} { --pixel-scenes-foot:color-mix(in oklab,var(--background) 18%,transparent); }
-${PANE} :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"],[class~="bg-muted/70"])) {
-  background-color:color-mix(in oklab,var(--foreground) 5%,color-mix(in oklab,var(--background) 45%,transparent));
+${PANE} [data-scroll-footer] { --pixel-scenes-foot:color-mix(in oklab,var(--background) calc(var(--pixel-scenes-surface) * .3),transparent); }
+${PANE}[data-pixel-scenes-reading="liquid"] [data-scroll-footer] > .bg-background > .mx-auto::before {
+  box-shadow:inset 1px 0 0 color-mix(in srgb,var(--pixel-scenes-shine) 60%,transparent),inset -1px 0 0 color-mix(in srgb,var(--pixel-scenes-shine) 60%,transparent);
+  -webkit-backdrop-filter:blur(18px) saturate(1.4) brightness(.98); backdrop-filter:blur(18px) saturate(1.4) brightness(.98);
 }
-${PANE}[data-pixel-scenes-reading="liquid"] :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"])) {
+${PANE} :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"],[class~="bg-muted/70"]),${BANNER}) {
+  background-color:color-mix(in oklab,var(--foreground) 5%,color-mix(in oklab,var(--background) calc(15% + var(--pixel-scenes-surface) * .5),transparent));
+}
+${PANE} ${BANNER} [class~="bg-background/70"] { background-color:transparent; }
+/* Some banners tuck 20px under the composer, which would show through it now. */
+${PANE} ${BANNER}[class~="-mb-5"] { clip-path:inset(-24px -24px 1.25rem); }
+${PANE}[data-pixel-scenes-reading="liquid"] :is([data-promptbox],.thread-scrollbar :is([class~="bg-background"][class~="border"],[class~="bg-surface-recessed"]),${BANNER}) {
   box-shadow:inset 0 1px 0 color-mix(in oklab,var(--foreground) 22%,transparent);
 }
 /* BB intentionally lets wide Markdown tables extend beyond the text column.

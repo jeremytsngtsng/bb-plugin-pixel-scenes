@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 - 2026-12-30
+
+- Add **Page color** to the reading area: six colors, or your own. It keeps your hue and
+  adjusts how light it is, so words stay readable on dark and light themes.
+- Banners above the message box (running commands, to-dos, queued messages) are now
+  glass like the rest of the page.
+- **Page strength** now also changes the message box, cards and banners, and the lit rim
+  of liquid glass runs down to the bottom of the page.
+
 ## 1.0.0 - 2026-12-30
 
 - First public release, under a new name: **Pixel Scenes**, formerly Engawa. The plugin

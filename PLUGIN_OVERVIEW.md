@@ -5,7 +5,7 @@ A pixel landscape sits behind your chats and the New thread screen. It follows y
 - **Scenes:** pick a built-in scene, use your own image or GIF, or describe a scene in words. Give each project or chat its own.
 - **Pets:** up to eight at once, from 17 kinds such as a cat, a dog, a robot and a capybara. You can describe your own too.
 - **Style:** draw everything as pixels, dots or text characters.
-- **Reading area:** put your messages on a solid page, a tint, frosted glass, liquid glass or no page at all.
+- **Reading area:** put your messages on a solid page, a tint, frosted glass, liquid glass or no page at all, in the color you like.
 - **Looks:** save six complete looks and switch between them.
 
 ## Motion and battery

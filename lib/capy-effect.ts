@@ -27,13 +27,17 @@ export const CAPY_CSS = `
 [data-pixel-scenes-reading="clear"] > .pixel-scenes-page { background:var(--background); }
 .pixel-scenes-page:not([data-edge="none"]) { box-shadow:none; }
 /* Clear glass with a lit rim. The scene bends its picture under that rim. */
+[data-pixel-scenes-reading="liquid"] { --pixel-scenes-shine:#fff; }
+.dark [data-pixel-scenes-reading="liquid"] { --pixel-scenes-shine:#ffffff70; }
 [data-pixel-scenes-reading="liquid"] > .pixel-scenes-page {
-  --pixel-scenes-shine:#fff;
   background:linear-gradient(135deg,color-mix(in srgb,var(--pixel-scenes-shine) 22%,transparent),transparent 28% 72%,color-mix(in srgb,var(--pixel-scenes-shine) 14%,transparent)),color-mix(in oklab,var(--background) calc(var(--pixel-scenes-surface) * .5),transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pixel-scenes-shine) 45%,transparent),inset 1.5px 1.5px 1px color-mix(in srgb,var(--pixel-scenes-shine) 75%,transparent),inset 0 0 22px color-mix(in srgb,var(--pixel-scenes-shine) 35%,transparent),0 0 36px #0003;
   -webkit-backdrop-filter:blur(calc(var(--pixel-scenes-blur) * .3)) saturate(1.4) brightness(.98); backdrop-filter:blur(calc(var(--pixel-scenes-blur) * .3)) saturate(1.4) brightness(.98);
 }
-.dark [data-pixel-scenes-reading="liquid"] > .pixel-scenes-page { --pixel-scenes-shine:#ffffff70; }
+/* A chosen color replaces BB's page color, for the reading area only. It keeps its hue, and
+   stays light on a light theme and dark on a dark one, so words are always readable. */
+[data-pixel-scenes-paper] :is(.thread-scrollbar,[data-app-composer],[data-testid="plugin-homepage-sections"],.pixel-scenes-preview-page), [data-pixel-scenes-paper] > .pixel-scenes-page { --background:oklch(from var(--pixel-scenes-paper) clamp(.9,l,.98) min(c,.06) h); --surface-raised-solid:color-mix(in oklab,var(--foreground) 2.5%,var(--background)); }
+.dark [data-pixel-scenes-paper] :is(.thread-scrollbar,[data-app-composer],[data-testid="plugin-homepage-sections"],.pixel-scenes-preview-page), .dark [data-pixel-scenes-paper] > .pixel-scenes-page { --background:oklch(from var(--pixel-scenes-paper) clamp(.16,l,.3) min(c,.055) h); --surface-raised-solid:color-mix(in oklab,var(--foreground) 2.5%,var(--background)); }
 .pixel-scenes-capy-ink[data-half-wallpaper] {
   -webkit-mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
   mask-image:linear-gradient(to bottom, #000 0%, #000 25%, transparent 50%, transparent 100%);
@@ -156,6 +160,8 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     // With a whole page behind them, the composer and cards can be glass too.
     parent.toggleAttribute("data-pixel-scenes-pane", settings.readingEdge === "none" && ["tinted", "glass", "liquid"].includes(settings.reading));
     for (const [name, value] of [["surface", `${settings.readingOpacity * 100}%`], ["footer", `${Math.max(55, settings.readingOpacity * 100)}%`], ["blur", `${settings.readingBlur}px`]]) parent.style.setProperty(`--pixel-scenes-${name}`, value!);
+    parent.toggleAttribute("data-pixel-scenes-paper", settings.readingColor !== null);
+    if (settings.readingColor) parent.style.setProperty("--pixel-scenes-paper", settings.readingColor); else parent.style.removeProperty("--pixel-scenes-paper");
     if (settings.scroll !== previous.scroll) { from = null; ink.style.transform = ""; ink.style.removeProperty("--pixel-scenes-away"); }
     ink.style.opacity = `calc(var(--pixel-scenes-away, 1) * ${live ? settings.sceneOpacity : image ? settings.imageOpacity : Math.min(1, settings.intensity * (dark ? 1.1 : 1))})`;
     ink.style.mixBlendMode = image || live ? "normal" : dark ? "screen" : "multiply";
@@ -186,7 +192,7 @@ export function mountCapyEffect(parent: HTMLElement, initial: BackgroundSettings
     align();
   }
   update(initial, imageUrl);
-  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.pixelScenesReading; delete parent.dataset.pixelScenesPane; for (const name of ["surface", "footer", "blur"]) parent.style.removeProperty(`--pixel-scenes-${name}`); } };
+  return { update, dispose() { if (stopped) return; stopped = true; theme.disconnect(); pace.stop(); parent.removeEventListener("scroll", scrolled, true); disposeShader(); sizes?.disconnect(); layer.remove(); page.remove(); delete parent.dataset.pixelScenesReading; delete parent.dataset.pixelScenesPane; delete parent.dataset.pixelScenesPaper; for (const name of ["surface", "footer", "blur", "paper"]) parent.style.removeProperty(`--pixel-scenes-${name}`); } };
 }
 
 interface Styled { frame(): void; dispose(): void }

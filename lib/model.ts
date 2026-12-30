@@ -50,6 +50,8 @@ export const settingsSchema = z.object({
   reading: z.enum(READINGS).default("solid"),
   readingOpacity: z.number().min(0).max(1).default(.7),
   readingBlur: z.number().min(0).max(40).default(16),
+  // Null keeps the page color of the bb theme.
+  readingColor: z.string().regex(/^#[0-9a-f]{6}$/).nullable().default(null),
   // Where the page behind the messages turns see-through.
   readingEdge: z.enum(EDGES).default("none"),
   readingInverted: z.boolean().default(false),
@@ -72,7 +74,7 @@ export const settingsSchema = z.object({
 export type BackgroundSettings = z.infer<typeof settingsSchema>;
 export const defaults: BackgroundSettings = {
   enabled: true, newThreadOnly: false, dimmerEnabled: true, topbarBackground: false, activityOverview: false, interactive: true, motion: "auto",
-  scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, characterAnimals: "pixels", edge: "none", edgeInverted: false, scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16, readingEdge: "none", readingInverted: false, readingFade: .5,
+  scene: "flower-meadow", recipe: "", sceneOpacity: 1, animals: null, style: "plain", characters: " .:-=+*#%@", characterColor: "picture", backdrop: .3, characterAnimals: "pixels", edge: "none", edgeInverted: false, scroll: "still", reading: "solid", readingOpacity: .7, readingBlur: 16, readingColor: null, readingEdge: "none", readingInverted: false, readingFade: .5,
   pattern: "noise", dither: "8x8", photoMotion: "wave", fps: 15, quality: "balanced", tint: "lavender", intensity: 0.5,
   imageOpacity: 0.7, fit: "cover", fade: 0.35,
 };

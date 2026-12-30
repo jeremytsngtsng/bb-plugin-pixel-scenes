@@ -70,9 +70,11 @@ Changes save by themselves. The picture at the top of the editor shows them firs
   patterns stay straight).
   The page can fade from any side, all edges or as a circle, or inverted. Only the
   page fades: words and tables stay solid.
-- With a whole tinted or glass page, the message box, cards, code and bubbles are
-  glass too. When the page fades or is transparent, they stay solid.
+- With a whole tinted or glass page, the message box, the banners above it, cards,
+  code and bubbles are glass too. When the page fades or is transparent, they stay solid.
   The composer always keeps some frost, so messages do not show through it.
+- **Page color** tints the page and everything on it. It stays dark on a dark theme and
+  light on a light one, so words are easy to read.
 
 **Motion**
 - **Automatic** draws about 8 frames a second, and saves power while the computer is

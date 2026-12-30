@@ -57,6 +57,8 @@
 .pixel-scenes-sample[data-sample="dots"] { background:radial-gradient(circle,#ffffff 1px,transparent 1.3px) 0 0/4px 4px,linear-gradient(#3f73b8,#7fb4e0 60%,#567a32 60%); }
 .pixel-scenes-sample[data-sample="characters"] { place-items:start center; background:var(--muted); color:var(--foreground); font:700 12px/16px ui-monospace,Menlo,monospace; white-space:pre; letter-spacing:4px; }
 .pixel-scenes-shape { display:inline-block; width:22px; height:14px; margin-right:8px; vertical-align:-2px; border-radius:3px; background:currentColor; box-shadow:0 0 0 1px var(--pixel-scenes-line); }
+.pixel-scenes-color { display:flex; align-items:center; gap:12px; }
+.pixel-scenes-editor .pixel-scenes-color input { width:56px; padding:3px; cursor:pointer; }
 .pixel-scenes-page-sample > i { width:56%; height:100%; background:var(--background); }
 .pixel-scenes-page-sample[data-sample="tinted"] > i { opacity:.6; }
 .pixel-scenes-page-sample[data-sample="glass"] > i { background:color-mix(in oklab,var(--background) 45%,transparent); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); box-shadow:inset 0 0 0 1px #ffffff80; }

@@ -19,6 +19,7 @@ const TABS: Options<"scene" | "animals" | "style" | "reading" | "motion" | "more
 const STYLE: Options<Settings["style"]> = [["plain", "Pixels", "As painted"], ["dots", "Dots", "Fine dithering"], ["characters", "Characters", "Drawn with text"]];
 const EDGE: Options<Settings["edge"]> = [["none", "None"], ["top", "From top"], ["bottom", "From bottom"], ["left", "From left"], ["right", "From right"], ["sides", "Both sides"], ["all", "All edges"], ["circle", "Circle"]];
 const READING: Options<Settings["reading"]> = [["solid", "Solid", "Plain page"], ["tinted", "Tinted", "See-through page"], ["glass", "Glass", "Frosted page"], ["liquid", "Liquid glass", "Bends the scene"], ["clear", "Transparent", "No page"]];
+const PAPER = [["#e0b070", "Sand"], ["#e58aa0", "Rose"], ["#7fb58a", "Sage"], ["#6aa6d8", "Sky"], ["#9a8ae0", "Lavender"], ["#808080", "Gray"]] as const;
 const SCROLL: Options<Settings["scroll"]> = [["still", "Still", "Stays put"], ["parallax", "Look up", "Older messages reveal more sky"], ["fade", "Fade away", "Dims as you read back"], ["breeze", "Breeze", "Scrolling stirs the plants"]];
 const SIZE: Options<Settings["quality"]> = [["sharp", "Fine"], ["balanced", "Medium"], ["performance", "Coarse"]];
 const DITHER: Options<Settings["dither"]> = [["random", "Grain"], ["2x2", "2×2"], ["4x4", "4×4"], ["8x8", "8×8"]];
@@ -246,6 +247,11 @@ export function BackgroundEditor({ threadId, projectId }: { threadId?: string; p
   </>;
   const readingTab = <>
     <Pick label="Behind your messages" cards value={settings.reading} options={READING} onChange={reading => change({ reading })}>{value => <span className="pixel-scenes-sample pixel-scenes-page-sample" data-sample={value} aria-hidden="true"><i /></span>}</Pick>
+    {(settings.reading !== "clear" || settings.readingEdge !== "none") && <>
+      <Pick label="Page color" value={!settings.readingColor ? "theme" : PAPER.some(([color]) => color === settings.readingColor) ? settings.readingColor : "own"} options={[["theme", "Theme"], ...PAPER, ["own", "Your own"]]} onChange={color => change({ readingColor: color === "theme" ? null : color === "own" ? "#d07a5a" : color })}>{color => <i className="pixel-scenes-shape" aria-hidden="true" style={{ background: color === "theme" ? "var(--background)" : color === "own" ? "conic-gradient(#e66,#dc5,#5b7,#5ad,#96d,#e66)" : color }} />}</Pick>
+      {settings.readingColor && !PAPER.some(([color]) => color === settings.readingColor) && <label className="pixel-scenes-color">Pick a color<input type="color" value={settings.readingColor} onChange={event => change({ readingColor: event.target.value })} /></label>}
+      {settings.readingColor && <p className="pixel-scenes-note">The page keeps your color but stays dark on a dark theme and light on a light one, so words are easy to read.</p>}
+    </>}
     {settings.reading !== "solid" && settings.reading !== "clear" && <Slide label="Page strength" value={settings.readingOpacity} onChange={readingOpacity => change({ readingOpacity })} />}
     {settings.reading === "glass" && <Slide label="Blur" max={40} unit="px" value={settings.readingBlur} onChange={readingBlur => change({ readingBlur })} />}
     {settings.reading === "liquid" && <Slide label="Frost" value={settings.readingBlur / 40} onChange={frost => change({ readingBlur: frost * 40 })} />}
